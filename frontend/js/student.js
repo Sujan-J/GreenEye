@@ -1,3 +1,10 @@
+function getBadgeClass(status) {
+  if (['Confirmed Violation', 'Approved', 'Paid'].includes(status)) return 'badge-confirmed';
+  if (['Rejected Violation', 'Rejected', 'Unpaid'].includes(status)) return 'badge-rejected';
+  if (['Pending', 'Under Review'].includes(status)) return 'badge-pending';
+  return 'badge-neutral';
+}
+
 function escapeHTML(value) {
   return String(value ?? '')
     .replace(/&/g, '&amp;')
@@ -96,9 +103,9 @@ async function loadStudentPortal() {
             <td>${escapeHTML(v.violationId)}</td>
             <td>${escapeHTML(v.cameraId ? `${v.cameraId} (${v.location})` : v.location)}</td>
             <td>₹${Number(v.fineAmount || 0)}</td>
-            <td>${escapeHTML(v.paymentStatus || 'Unpaid')}${v.paymentReference ? ` <small>(${escapeHTML(v.paymentReference)})</small>` : ''}</td>
+            <td><span class="status-badge ${getBadgeClass(v.paymentStatus || 'Unpaid')}">${escapeHTML(v.paymentStatus || 'Unpaid')}</span>${v.paymentReference ? `<br><small>${escapeHTML(v.paymentReference)}</small>` : ''}</td>
             <td>${evidenceBtns.length ? evidenceBtns.join(' ') : '—'}</td>
-            <td>${escapeHTML(v.status)} (${escapeHTML(v.studentDecision || 'Pending')})</td>
+            <td><span class="status-badge ${getBadgeClass(v.status)}">${escapeHTML(v.status)}</span> <small>(${escapeHTML(v.studentDecision || 'Pending')})</small></td>
             <td>${qrBtn} ${acceptBtn} ${appealBtn}</td>
           </tr>
         `;
@@ -114,7 +121,7 @@ async function loadStudentPortal() {
           <td>${escapeHTML(a.appealId)}</td>
           <td>${escapeHTML(a.violationId)}</td>
           <td>${escapeHTML(a.reason)}</td>
-          <td>${escapeHTML(a.status)}</td>
+          <td><span class="status-badge ${getBadgeClass(a.status)}">${escapeHTML(a.status)}</span></td>
           <td>${escapeHTML(a.adminDecision || 'Awaiting review')}</td>
           <td>${escapeHTML(a.createdAt ? new Date(a.createdAt).toLocaleString() : '-')}</td>
         </tr>

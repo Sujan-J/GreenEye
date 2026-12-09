@@ -56,10 +56,18 @@ async function startFaceCamera() {
 
     try {
 
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+            throw new Error(
+                window.isSecureContext
+                    ? 'Camera API is not supported in this browser.'
+                    : 'Live phone camera requires HTTPS (or localhost). Use Photo/Video Upload on plain HTTP.'
+            );
+        }
+
         faceStream = await navigator.mediaDevices.getUserMedia({
             video: {
-                width: 640,
-                height: 480,
+                width: { ideal: 640 },
+                height: { ideal: 480 },
                 facingMode: 'user'
             },
             audio: false
@@ -83,7 +91,9 @@ async function startFaceCamera() {
         console.error('Camera error:', error);
 
         message.textContent =
-            'Unable to access camera. Please allow camera permission.';
+            !window.isSecureContext
+                ? 'Live phone camera requires HTTPS (or localhost). Use Photo/Video Upload on plain HTTP.'
+                : 'Unable to access camera. Please allow camera permission.';
 
         message.className = 'form-message error';
     }
@@ -678,8 +688,7 @@ async function analyzeUploadedVideo() {
 
     } else if (result.litterDetected) {
       message.textContent =
-          'ℹ Litter was already visible from the start of the video. ' +
-          'No new littering event was created.';
+          `ℹ ${result.message || 'No new persistent littering event detected.'}`;
 
       message.className =
           'form-message';
@@ -953,6 +962,33 @@ function updateAnalyticsCharts(violations) {
 
 /* ================= LOAD DASHBOARD ================= */
 
+function getStatusBadgeClass(status) {
+    if (['Confirmed Violation', 'Approved', 'Reviewed', 'Paid', 'Sent'].includes(status)) {
+        return 'badge-confirmed';
+    }
+    if (['Rejected Violation', 'Rejected', 'Unpaid', 'Failed'].includes(status)) {
+        return 'badge-rejected';
+    }
+    if (['Pending Admin Review', 'Suspected Littering', 'Pending Review', 'Pending', 'Under Review'].includes(status)) {
+        return 'badge-pending';
+    }
+    return 'badge-neutral';
+}
+
+function matchesViolationStatusFilter(status, filter) {
+    if (filter === 'All') return true;
+    if (filter === 'Pending Admin Review') {
+        return ['Pending Admin Review', 'Suspected Littering', 'Pending Review'].includes(status);
+    }
+    if (filter === 'Confirmed Violation') {
+        return ['Confirmed Violation', 'Approved', 'Reviewed', 'Paid'].includes(status);
+    }
+    if (filter === 'Rejected Violation') {
+        return ['Rejected Violation', 'Rejected'].includes(status);
+    }
+    return status === filter;
+}
+
 function renderViolationsTable(violations) {
     const violationTable =
         document.getElementById('violationTable');
@@ -960,10 +996,7 @@ function renderViolationsTable(violations) {
     if (!violationTable) return;
 
     const filteredViolations = violations
-        .filter(v =>
-            violationStatusFilter === 'All' ||
-            v.status === violationStatusFilter
-        )
+        .filter(v => matchesViolationStatusFilter(v.status, violationStatusFilter))
         .slice(0, 10);
 
     if (filteredViolations.length === 0) {
@@ -1034,18 +1067,19 @@ function renderViolationsTable(violations) {
                 : '—';
 
             const evidenceVideoBtn = v.evidenceVideo
-                ? `<br><button type="button" class="secondary-btn" style="margin-top:4px; padding:4px 8px; font-size:12px;" data-action="preview-evidence" data-evidence-url="${escapeHTML(v.evidenceVideo)}" data-media-type="video">🎬 Video</button>`
+                ? `<br><button type="button" class="secondary-btn btn-sm" style="margin-top:4px;" data-action="preview-evidence" data-evidence-url="${escapeHTML(v.evidenceVideo)}" data-media-type="video">🎬 Video</button>`
                 : '';
 
-            const paymentButtons = (v.paymentStatus || 'Unpaid') === 'Unpaid' && isConfirmed && Number(v.fineAmount) > 0
+            const paymentStatus = v.paymentStatus || 'Unpaid';
+            const paymentButtons = paymentStatus === 'Unpaid' && isConfirmed && Number(v.fineAmount) > 0
                 ? `
-                    <button type="button" data-action="show-qr" data-id="${escapeHTML(v._id)}" class="secondary-btn" style="margin-left:6px; padding:4px 8px; font-size:12px;">📱 QR</button>
-                    <button type="button" data-action="mark-paid" data-id="${escapeHTML(v._id)}" style="margin-left:4px; padding:5px 8px; border:none; border-radius:5px; cursor:pointer; background:#146c43; color:white;">✓ Mark Paid</button>
+                    <button type="button" data-action="show-qr" data-id="${escapeHTML(v._id)}" class="secondary-btn btn-sm" style="margin-left:6px;">📱 QR</button>
+                    <button type="button" data-action="mark-paid" data-id="${escapeHTML(v._id)}" class="primary-btn btn-sm" style="margin-left:4px;">✓ Mark Paid</button>
                   `
                 : '';
 
             const reviewButton = isPending
-                ? `<button type="button" data-action="open-review" data-id="${escapeHTML(v._id)}" style="margin-left:8px; padding:5px 8px; border:none; border-radius:5px; cursor:pointer; background:#198754; color:white;">⚖️ Review</button>`
+                ? `<button type="button" data-action="open-review" data-id="${escapeHTML(v._id)}" class="primary-btn btn-sm" style="margin-left:8px;">⚖️ Review</button>`
                 : '';
 
             return `
@@ -1056,13 +1090,13 @@ function renderViolationsTable(violations) {
                     <td>${locationDisplay}</td>
                     <td>₹${Number(v.fineAmount || 0)}</td>
                     <td>
-                        <span>${escapeHTML(v.paymentStatus || 'Unpaid')}</span>
+                        <span class="status-badge ${getStatusBadgeClass(paymentStatus)}">${escapeHTML(paymentStatus)}</span>
                         ${v.paymentReference ? `<br><small>${escapeHTML(v.paymentReference)}</small>` : ''}
                         ${paymentButtons}
                     </td>
                     <td class="evidence-cell">${evidenceImageHtml}${evidenceVideoBtn}</td>
                     <td>
-                        <span>${escapeHTML(v.status)}</span>
+                        <span class="status-badge ${getStatusBadgeClass(v.status)}">${escapeHTML(v.status)}</span>
                         ${reviewButton}
                     </td>
                 </tr>
@@ -2520,6 +2554,61 @@ function startSurveillance() {
 
 }
     
+function recordLiveVerificationClip(stream, durationMs = 3500) {
+  return new Promise((resolve, reject) => {
+    if (typeof MediaRecorder === 'undefined' || !stream) {
+      resolve(null);
+      return;
+    }
+
+    const mimeCandidates = [
+      'video/webm;codecs=vp8',
+      'video/webm',
+      'video/mp4'
+    ];
+    const supportedMime = mimeCandidates.find(
+      m => typeof MediaRecorder.isTypeSupported === 'function' && MediaRecorder.isTypeSupported(m)
+    );
+
+    const chunks = [];
+    let recorder;
+    try {
+      recorder = supportedMime
+        ? new MediaRecorder(stream, { mimeType: supportedMime })
+        : new MediaRecorder(stream);
+    } catch (err) {
+      resolve(null);
+      return;
+    }
+
+    recorder.ondataavailable = event => {
+      if (event.data && event.data.size > 0) {
+        chunks.push(event.data);
+      }
+    };
+
+    recorder.onerror = event => {
+      reject(event.error || new Error('MediaRecorder failed.'));
+    };
+
+    recorder.onstop = () => {
+      if (!chunks.length) {
+        resolve(null);
+        return;
+      }
+      const finalType = recorder.mimeType || supportedMime || 'video/webm';
+      resolve(new Blob(chunks, { type: finalType }));
+    };
+
+    recorder.start();
+    setTimeout(() => {
+      if (recorder.state !== 'inactive') {
+        recorder.stop();
+      }
+    }, durationMs);
+  });
+}
+
 async function checkLiveCameraForNewLitter() {
   const video =
     document.getElementById('faceVideo');
@@ -2613,10 +2702,61 @@ async function checkLiveCameraForNewLitter() {
   consecutiveClearFrames = 0;
 
   message.textContent =
-    '🚨 New litter detected. Recording suspected event...';
+    '🎬 Potential litter spotted. Recording 3.5s verification video...';
 
   message.className =
-    'form-message error';
+    'form-message';
+
+  // Record a short video clip to confirm litter actually remains left behind
+  const clipBlob = await recordLiveVerificationClip(faceStream, 3500);
+  if (clipBlob) {
+    let currentSuggestedStudentId = null;
+    if (faceModelsLoaded) {
+      try {
+        const faceOutcome = await identifyFaceFromElement(video);
+        if (faceOutcome.status === 'matched' && faceOutcome.match) {
+          currentSuggestedStudentId = faceOutcome.match.studentId;
+        }
+      } catch (e) {
+        console.warn('Live face re-identification skipped:', e.message);
+      }
+    }
+    identifiedStudentId = currentSuggestedStudentId;
+
+    const videoForm = new FormData();
+    const ext = (clipBlob.type || '').includes('mp4') ? 'mp4' : 'webm';
+    videoForm.append('file', clipBlob, `live-event.${ext}`);
+    videoForm.append('liveBaselineCleared', 'true');
+    if (currentSuggestedStudentId) {
+      videoForm.append('suggestedStudentId', currentSuggestedStudentId);
+    }
+    const selectedCameraId = document.getElementById('cameraSelect')?.value;
+    if (selectedCameraId) {
+      videoForm.append('cameraId', selectedCameraId);
+    }
+
+    const vidRes = await apiFetch('/api/violations/analyze-video', {
+      method: 'POST',
+      body: videoForm
+    });
+    const vidData = await vidRes.json();
+    if (!vidRes.ok) {
+      throw new Error(vidData.message || 'Live video verification failed.');
+    }
+
+    if (vidData.eventDetected) {
+      message.innerHTML =
+        `<strong>🚨 Suspected Littering Video Logged (Pending Admin Review)</strong><br>` +
+        `Suggested Match: ${escapeHTML(currentSuggestedStudentId || 'Unidentified')}`;
+      message.className = 'form-message error';
+      await Promise.all([loadData(), loadSurveillanceActivity(true)]);
+    } else {
+      message.textContent =
+        `✅ ${vidData.message || 'No littering event confirmed in video (no violation recorded).'}`;
+      message.className = 'form-message success';
+    }
+    return;
+  }
 
   await detectLitterFromCamera(true, blob);
 }
@@ -2769,7 +2909,7 @@ async function loadAppeals() {
                     <td>${escapeHTML(a.studentId)}<br><small>${escapeHTML(a.studentName || '')}</small></td>
                     <td>${escapeHTML(a.reason)}</td>
                     <td>${evBtns.length ? evBtns.join(' ') : '—'}</td>
-                    <td>${escapeHTML(a.status)}</td>
+                    <td><span class="status-badge ${getStatusBadgeClass(a.status)}">${escapeHTML(a.status)}</span></td>
                     <td>${escapeHTML(a.adminDecision || '-')}</td>
                     <td>${actionBtns}</td>
                 </tr>
@@ -2820,7 +2960,7 @@ async function loadNotificationLogs() {
                 <td>${escapeHTML(l.recipientEmail)} (${escapeHTML(l.recipientRole)})</td>
                 <td>${escapeHTML(l.relatedId || '-')}</td>
                 <td>${escapeHTML(l.subject)}</td>
-                <td>${escapeHTML(l.status)}</td>
+                <td><span class="status-badge ${getStatusBadgeClass(l.status)}">${escapeHTML(l.status)}</span></td>
                 <td>${escapeHTML(l.errorMessage || l.messageId || 'OK')}</td>
                 <td>${escapeHTML(l.createdAt ? new Date(l.createdAt).toLocaleString() : '-')}</td>
             </tr>
@@ -2977,79 +3117,100 @@ document
         stopSurveillance
     );
 
+let editingStudentId = null;
+
 async function editStudent(studentId) {
-
     try {
-
         const student = await getJSON(
             `/api/students/${encodeURIComponent(studentId)}`
         );
 
-        const newName = prompt(
-            'Enter student name:',
-            student.name
-        );
+        editingStudentId = student.studentId;
+        document.getElementById('editStudentIdLabel').textContent = student.studentId;
+        document.getElementById('editStudentName').value = student.name || '';
+        document.getElementById('editStudentEmail').value = student.email || '';
+        document.getElementById('editStudentPhone').value = student.phone || '';
+        document.getElementById('editStudentDepartment').value = student.department || 'CSE';
+        document.getElementById('editStudentSemester').value = String(student.semester || 7);
+        document.getElementById('editStudentPassword').value = '';
+        document.getElementById('editResetFaceCheckbox').checked = false;
+        document.getElementById('editStudentMsg').textContent = '';
 
-        if (newName === null) {
+        document.getElementById('editStudentModal').style.display = 'flex';
+    } catch (error) {
+        console.error(error);
+        alert(`Unable to open student editor: ${error.message}`);
+    }
+}
+
+function closeEditStudentModal() {
+    editingStudentId = null;
+    const modal = document.getElementById('editStudentModal');
+    if (modal) modal.style.display = 'none';
+}
+
+async function saveEditStudent() {
+    if (!editingStudentId) return;
+    const msg = document.getElementById('editStudentMsg');
+    const saveBtn = document.getElementById('saveEditStudentBtn');
+
+    const payload = {
+        name: document.getElementById('editStudentName').value.trim(),
+        email: document.getElementById('editStudentEmail').value.trim(),
+        phone: document.getElementById('editStudentPhone').value.trim(),
+        department: document.getElementById('editStudentDepartment').value,
+        semester: Number(document.getElementById('editStudentSemester').value)
+    };
+
+    const newPassword = document.getElementById('editStudentPassword').value.trim();
+    if (newPassword) {
+        if (newPassword.length < 6) {
+            msg.textContent = 'Portal password must be at least 6 characters.';
+            msg.className = 'form-message error';
             return;
         }
+        payload.password = newPassword;
+    }
 
-        const newEmail = prompt(
-            'Enter student email:',
-            student.email
-        );
+    if (document.getElementById('editResetFaceCheckbox').checked) {
+        payload.faceDescriptors = [];
+        payload.faceConsentGiven = false;
+        payload.faceEnrollmentSource = null;
+    }
 
-        if (newEmail === null) {
-            return;
-        }
-
-        const newPhone = prompt(
-            'Enter student phone:',
-            student.phone || ''
-        );
-
-        if (newPhone === null) {
-            return;
-        }
+    try {
+        if (saveBtn) saveBtn.disabled = true;
+        msg.textContent = 'Saving changes...';
+        msg.className = 'form-message';
 
         const response = await apiFetch(
-            `/api/students/${encodeURIComponent(studentId)}`,
+            `/api/students/${encodeURIComponent(editingStudentId)}`,
             {
                 method: 'PUT',
-
-                headers: {
-                    'Content-Type': 'application/json'
-                },
-
-                body: JSON.stringify({
-                    name: newName.trim(),
-                    email: newEmail.trim(),
-                    phone: newPhone.trim()
-                })
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload)
             }
         );
 
         const result = await response.json();
-
         if (!response.ok) {
-            throw new Error(
-                result.message || 'Unable to update student'
-            );
+            throw new Error(result.message || 'Unable to update student');
         }
 
-        alert('Student updated successfully.');
-
+        closeEditStudentModal();
         await loadData();
-
     } catch (error) {
-
         console.error(error);
-
-        alert(
-            `Update failed: ${error.message}`
-        );
+        msg.textContent = error.message;
+        msg.className = 'form-message error';
+    } finally {
+        if (saveBtn) saveBtn.disabled = false;
     }
 }
+
+document
+  .getElementById('saveEditStudentBtn')
+  ?.addEventListener('click', saveEditStudent);
 
 async function deleteStudent(studentId) {
 

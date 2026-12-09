@@ -313,7 +313,8 @@ async def detect_litter(
 
 @app.post("/detect-video")
 async def detect_litter_video(
-    file: UploadFile = File(...)
+    file: UploadFile = File(...),
+    require_baseline: bool = True
 ):
 
     video_path = None
@@ -443,6 +444,8 @@ async def detect_litter_video(
 
         new_litter_event = False
 
+        frame_had_litter = []
+
         evidence_image_base64 = None
 
 
@@ -530,10 +533,12 @@ async def detect_litter_video(
             # ------------------------------------------------
 
             if not detections:
+                frame_had_litter.append(False)
                 if not litter_seen_yet:
                     saw_clear_baseline = True
                 continue
 
+            frame_had_litter.append(True)
             litter_seen_yet = True
 
             if saw_clear_baseline and not new_litter_event:
@@ -581,8 +586,14 @@ async def detect_litter_video(
             len(best_detections) > 0
         )
 
+        # Verify newly appeared litter actually persisted at the end of the clip
+        # (prevents recording someone carrying an item away without littering).
+        litter_persisted = bool(frame_had_litter) and any(frame_had_litter[-2:])
+
         event_detected = (
-            litter_detected and new_litter_event
+            litter_detected
+            and (new_litter_event or not require_baseline)
+            and litter_persisted
         )
 
         detected_at_seconds = (
@@ -633,6 +644,8 @@ async def detect_litter_video(
                 event_reason = "New litter appeared after a clear baseline; person detected in frame without close spatial proximity."
             else:
                 event_reason = "New litter appeared after a clear baseline."
+        elif litter_detected and not litter_persisted:
+            event_reason = "Detected object did not persist in the scene (carried away or removed; no littering event)."
         elif litter_detected:
             event_reason = "Litter was already visible from the start of the video."
         else:

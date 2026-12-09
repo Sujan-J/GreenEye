@@ -4,6 +4,12 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#123b2a">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="GreenEye">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="icon" type="image/png" href="/icons/icon-192.png">
+  <link rel="apple-touch-icon" href="/icons/icon-192.png">
   <title>GreenEye | Login</title>
 
   <style>
@@ -107,9 +113,12 @@
       >
 
       <button type="submit" id="loginButton">Login</button>
+      <button type="button" data-install-app-btn style="display:none; background:#1c293b; color:#45d483; border:1px solid #45d483; margin-top:10px;">📲 Install GreenEye App</button>
       <div id="message" role="alert"></div>
     </form>
   </div>
+
+  <script src="/js/pwa.js"></script>
 
   <script>
     if (localStorage.getItem('greeneyeToken')) {

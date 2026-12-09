@@ -6,7 +6,7 @@ const AI_SERVICE_URL =
   process.env.AI_SERVICE_URL || 'http://localhost:8000';
 
 
-export async function detectLitterVideo(videoPath) {
+export async function detectLitterVideo(videoPath, { requireBaseline = true } = {}) {
   try {
     const form = new FormData();
 
@@ -16,7 +16,7 @@ export async function detectLitterVideo(videoPath) {
     );
 
     const response = await axios.post(
-      `${AI_SERVICE_URL}/detect-video`,
+      `${AI_SERVICE_URL}/detect-video?require_baseline=${requireBaseline ? 'true' : 'false'}`,
       form,
       {
         headers: form.getHeaders(),
@@ -61,7 +61,7 @@ export async function detectLitter(imagePath) {
         headers: form.getHeaders(),
         maxContentLength: Infinity,
         maxBodyLength: Infinity,
-        timeout: 30000
+        timeout: 60000
       }
     );
 

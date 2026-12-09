@@ -3,6 +3,13 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#123b2a">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="GreenEye">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="icon" type="image/png" href="/icons/icon-192.png">
+    <link rel="apple-touch-icon" href="/icons/icon-192.png">
 
     <title>GreenEye | Admin Dashboard</title>
 
@@ -64,6 +71,12 @@
                 📈 <span>Reports</span>
             </a>
         </nav>
+
+        <div class="theme-switcher">
+            <button type="button" class="install-app-btn" data-install-app-btn style="display:none;">
+                📲 Install App
+            </button>
+        </div>
 
         <div class="theme-switcher">
             <button id="themeToggle" type="button">
@@ -1116,6 +1129,63 @@
             </div>
         </div>
 
+        <!-- EDIT STUDENT MODAL -->
+        <div id="editStudentModal" class="modal-backdrop" onclick="if(event.target === this) closeEditStudentModal()">
+            <div class="evidence-modal-card" style="max-width:500px; text-align:left;">
+                <button type="button" class="modal-close-btn" onclick="closeEditStudentModal()">✕ Close</button>
+                <h3>Edit Student (<span id="editStudentIdLabel">-</span>)</h3>
+                <div class="form-group" style="margin-top:12px;">
+                    <label for="editStudentName">Full Name</label>
+                    <input type="text" id="editStudentName" class="filter-input" required>
+                </div>
+                <div class="form-group" style="margin-top:10px;">
+                    <label for="editStudentEmail">Email</label>
+                    <input type="email" id="editStudentEmail" class="filter-input" required>
+                </div>
+                <div class="form-group" style="margin-top:10px;">
+                    <label for="editStudentPhone">Phone</label>
+                    <input type="text" id="editStudentPhone" class="filter-input" maxlength="10">
+                </div>
+                <div class="form-group" style="margin-top:10px;">
+                    <label for="editStudentDepartment">Department</label>
+                    <select id="editStudentDepartment" class="filter-select">
+                        <option value="CSE">Computer Science &amp; Engineering</option>
+                        <option value="ISE">Information Science</option>
+                        <option value="ECE">Electronics &amp; Communication</option>
+                        <option value="EEE">Electrical &amp; Electronics</option>
+                        <option value="ME">Mechanical Engineering</option>
+                        <option value="CIVIL">Civil Engineering</option>
+                    </select>
+                </div>
+                <div class="form-group" style="margin-top:10px;">
+                    <label for="editStudentSemester">Semester</label>
+                    <select id="editStudentSemester" class="filter-select">
+                        <option value="1">1</option>
+                        <option value="2">2</option>
+                        <option value="3">3</option>
+                        <option value="4">4</option>
+                        <option value="5">5</option>
+                        <option value="6">6</option>
+                        <option value="7">7</option>
+                        <option value="8">8</option>
+                    </select>
+                </div>
+                <div class="form-group" style="margin-top:10px;">
+                    <label for="editStudentPassword">Set / Reset Portal Password (optional, min 6 chars)</label>
+                    <input type="password" id="editStudentPassword" class="filter-input" placeholder="Leave blank to keep existing password">
+                </div>
+                <label class="consent-label" style="margin-top:10px;">
+                    <input type="checkbox" id="editResetFaceCheckbox">
+                    Clear enrolled face biometric data
+                </label>
+                <p id="editStudentMsg" class="form-message" style="margin-top:8px;"></p>
+                <div style="display:flex; gap:10px; margin-top:14px;">
+                    <button type="button" id="saveEditStudentBtn" class="primary-btn">Save Changes</button>
+                    <button type="button" class="secondary-btn" onclick="closeEditStudentModal()">Cancel</button>
+                </div>
+            </div>
+        </div>
+
         <footer>
             <p>
                 GreenEye – Anti-Littering AI Surveillance System
@@ -1134,6 +1204,7 @@
 <!-- Chart.js for Surveillance Analytics -->
 <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
 
+<script src="/js/pwa.js"></script>
 <script src="/js/dashboard.js"></script>
 
 </body>

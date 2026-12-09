@@ -24,15 +24,12 @@ An AI-powered campus surveillance system that detects littering incidents, captu
 
 ## 🚀 Startup Commands
 
-### 1. AI Service (Terminal 1)
-```powershell
-ai-service\venv\Scripts\uvicorn.exe api:app --app-dir ai-service --host 127.0.0.1 --port 8000
-```
+### Option 1: One-Click Launch (Recommended — Windows)
+* **Laptop**: Double-click [Start-GreenEye.bat](file:///c:/Users/jsuja/OneDrive/Desktop/GreenEye/Start-GreenEye.bat) (automatically starts both the AI Service and Backend, and opens `http://localhost:5000`).
+* **Laptop + iPhone/Android (HTTPS)**: Double-click [Start-GreenEye-Phone-HTTPS.bat](file:///c:/Users/jsuja/OneDrive/Desktop/GreenEye/Start-GreenEye-Phone-HTTPS.bat) (starts GreenEye + Cloudflare HTTPS tunnel for mobile Safari/Chrome & phone camera).
 
-### 2. Backend & Frontend Server (Terminal 2)
+### Option 2: Single Terminal Command
 ```powershell
-cd backend
 npm start
 ```
-
-Open `http://localhost:5000` in your browser. See [DOCUMENTATION.md](file:///c:/Users/jsuja/OneDrive/Desktop/GreenEye/DOCUMENTATION.md) for architecture, dataset, experimental metrics, and limitations.
+(`node backend/server.js` loads `backend/.env` and automatically starts the Python AI service on port `8000` if it is not already running.)

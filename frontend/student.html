@@ -3,6 +3,13 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#123b2a">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="GreenEye">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="icon" type="image/png" href="/icons/icon-192.png">
+    <link rel="apple-touch-icon" href="/icons/icon-192.png">
     <title>GreenEye | Student Portal</title>
     <link rel="stylesheet" href="/css/style.css">
 </head>
@@ -21,6 +28,10 @@
             <a href="#student-violations">🚨 <span>My Fines</span></a>
             <a href="#student-appeals">⚖️ <span>My Appeals</span></a>
         </nav>
+
+        <div class="theme-switcher">
+            <button type="button" class="install-app-btn" data-install-app-btn style="display:none;">📲 Install App</button>
+        </div>
 
         <div class="theme-switcher">
             <button id="themeToggle" type="button">🌙 Dark Mode</button>
@@ -167,6 +178,7 @@
     </div>
 </div>
 
+<script src="/js/pwa.js"></script>
 <script src="/js/student.js"></script>
 </body>
 </html>

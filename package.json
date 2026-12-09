@@ -1,4 +1,11 @@
 {
+  "name": "greeneye",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "start": "node backend/server.js",
+    "dev": "node --watch backend/server.js"
+  },
   "dependencies": {
     "mongodb": "^7.5.0"
   }

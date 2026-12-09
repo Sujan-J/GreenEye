@@ -896,8 +896,10 @@ router.post(
         });
       }
 
+      const requireBaseline = req.body.liveBaselineCleared !== 'true';
       const result = await detectLitterVideo(
-        req.file.path
+        req.file.path,
+        { requireBaseline }
       );
 
       if (!result.eventDetected) {
@@ -905,9 +907,9 @@ router.post(
           success: true,
           eventDetected: false,
           litterDetected: result.litterDetected,
-          message: result.litterDetected
-            ? 'Litter was already present at the start of the video. No new littering event was recorded.'
-            : 'No new littering event detected in this video.',
+          message: result.eventReason || (result.litterDetected
+            ? 'No confirmed littering event occurred (no new persistent litter).'
+            : 'No new littering event detected in this video.'),
           aiResult: result
         });
       }
@@ -1093,9 +1095,9 @@ router.get(
               $sum: {
                 $cond: [
                   {
-                    $eq: [
+                    $in: [
                       '$status',
-                      'Pending Review'
+                      ['Pending Admin Review', 'Suspected Littering', 'Pending Review']
                     ]
                   },
                   1,
@@ -1108,9 +1110,9 @@ router.get(
               $sum: {
                 $cond: [
                   {
-                    $eq: [
+                    $in: [
                       '$status',
-                      'Reviewed'
+                      ['Confirmed Violation', 'Reviewed', 'Approved', 'Paid']
                     ]
                   },
                   1,

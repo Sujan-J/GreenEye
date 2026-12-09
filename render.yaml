@@ -1,0 +1,38 @@
+services:
+  - type: web
+    name: greeneye-app
+    runtime: node
+    plan: free
+    rootDir: backend
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: AUTO_START_AI
+        value: "false"
+      - key: AI_SERVICE_URL
+        sync: false
+      - key: MONGODB_URI
+        sync: false
+      - key: JWT_SECRET
+        sync: false
+      - key: ADMIN_EMAIL
+        sync: false
+      - key: ADMIN_PASSWORD
+        sync: false
+      - key: CLOUDINARY_CLOUD_NAME
+        sync: false
+      - key: CLOUDINARY_API_KEY
+        sync: false
+      - key: CLOUDINARY_API_SECRET
+        sync: false
+      - key: ENABLE_GREENEYE_TEST_MODE
+        value: "true"
+      - key: DEFAULT_FINE_AMOUNT
+        value: "100"
+      - key: UPI_ID
+        value: greeneye.campus@upi
+      - key: UPI_PAYEE_NAME
+        value: GreenEye Campus
