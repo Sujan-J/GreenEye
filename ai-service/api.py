@@ -1,3 +1,4 @@
+import threading
 from fastapi import FastAPI, UploadFile, File
 from fastapi.responses import JSONResponse
 from ultralytics import YOLO
@@ -34,6 +35,7 @@ model = YOLO(str(MODEL_PATH))
 print("GreenEye YOLO model loaded successfully.")
 
 person_model = None
+inference_lock = threading.Lock()
 if PERSON_MODEL_PATH.exists():
     print("Loading GreenEye person detection model...")
     person_model = YOLO(str(PERSON_MODEL_PATH))
@@ -44,13 +46,14 @@ def detect_persons(frame):
     if person_model is None:
         return []
 
-    results = person_model(
-        frame,
-        conf=0.35,
-        imgsz=416,
-        classes=[0],
-        verbose=False
-    )
+    with inference_lock:
+        results = person_model(
+            frame,
+            conf=0.35,
+            imgsz=416,
+            classes=[0],
+            verbose=False
+        )
     boxes_out = []
     res = results[0]
     if res.boxes is not None:
@@ -162,7 +165,7 @@ def health():
 # ============================================================
 
 @app.post("/detect")
-async def detect_litter(
+def detect_litter(
     file: UploadFile = File(...)
 ):
 
@@ -193,12 +196,13 @@ async def detect_litter(
         # Run YOLO detection
         # ----------------------------------------------------
 
-        results = model(
-            str(image_path),
-            conf=0.40,
-            imgsz=416,
-            verbose=False
-        )
+        with inference_lock:
+            results = model(
+                str(image_path),
+                conf=0.40,
+                imgsz=416,
+                verbose=False
+            )
 
 
         result = results[0]
@@ -312,7 +316,7 @@ async def detect_litter(
 # ============================================================
 
 @app.post("/detect-video")
-async def detect_litter_video(
+def detect_litter_video(
     file: UploadFile = File(...),
     require_baseline: bool = True
 ):
@@ -472,12 +476,13 @@ async def detect_litter_video(
             # deployment on CPU.
             # ------------------------------------------------
 
-            results = model(
-                frame,
-                conf=0.25,
-                imgsz=416,
-                verbose=False
-            )
+            with inference_lock:
+                results = model(
+                    frame,
+                    conf=0.25,
+                    imgsz=416,
+                    verbose=False
+                )
 
             result = results[0]
 

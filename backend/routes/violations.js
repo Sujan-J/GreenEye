@@ -983,8 +983,15 @@ router.post(
       await destroyCloudinaryAsset(cloudinaryImagePublicId, 'image');
       await destroyCloudinaryAsset(cloudinaryVideoPublicId, 'video');
 
+      const safeClientMessage =
+        error.message?.includes('AI detection') ||
+        error.message?.includes('Unable to open video') ||
+        error.message?.includes('rejected the uploaded file')
+          ? error.message
+          : 'Video analysis failed. Check backend logs.';
+
       res.status(500).json({
-        message: 'Video analysis failed. Check backend logs.'
+        message: safeClientMessage
       });
     } finally {
       cleanupTempFile(req.file?.path);

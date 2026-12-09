@@ -11,6 +11,8 @@ let surveillanceCurrentPage = 1;
 let surveillancePageSize = 10;
 let surveillanceRunning = false;
 let litterDetectionRunning = false;
+let videoAnalysisRunning = false;
+let consecutiveSurveillanceFailures = 0;
 let liveCameraBaselineReady = false;
 let consecutiveClearFrames = 0;
 let violationStatusFilter =
@@ -644,6 +646,8 @@ async function analyzeUploadedVideo() {
     analyzeBtn.disabled = true;
   }
 
+  videoAnalysisRunning = true;
+
   try {
     const response = await apiFetch(
       '/api/violations/analyze-video',
@@ -708,6 +712,7 @@ async function analyzeUploadedVideo() {
     message.className =
       'form-message error';
   } finally {
+    videoAnalysisRunning = false;
     if (analyzeBtn) {
       analyzeBtn.disabled = false;
     }
@@ -2526,6 +2531,7 @@ function startSurveillance() {
 
     liveCameraBaselineReady = false;
     consecutiveClearFrames = 0;
+    consecutiveSurveillanceFailures = 0;
     surveillanceRunning = true;
 
     const startButton =
@@ -2615,6 +2621,10 @@ async function checkLiveCameraForNewLitter() {
 
   const message =
     document.getElementById('faceMessage');
+
+  if (!video || video.readyState < 2 || !video.videoWidth || !video.videoHeight) {
+    throw new Error('Camera stream is still initializing.');
+  }
 
   const canvas =
     document.createElement('canvas');
@@ -2768,13 +2778,28 @@ async function checkLiveCameraForNewLitter() {
         }
 
         if (faceStream) {
-            try {
-                await checkLiveCameraForNewLitter();
-            } catch (error) {
-                console.error('Surveillance cycle error:', error);
+            if (videoAnalysisRunning) {
                 const message = document.getElementById('faceMessage');
-                message.textContent = 'Surveillance check failed: ' + error.message;
-                message.className = 'form-message error';
+                if (message) {
+                    message.textContent = '🎬 Video analysis in progress; live surveillance check paused...';
+                    message.className = 'form-message';
+                }
+            } else {
+                try {
+                    await checkLiveCameraForNewLitter();
+                    consecutiveSurveillanceFailures = 0;
+                } catch (error) {
+                    consecutiveSurveillanceFailures += 1;
+                    console.error('Surveillance cycle error:', error);
+                    const message = document.getElementById('faceMessage');
+                    if (consecutiveSurveillanceFailures === 1) {
+                        message.textContent = '⏳ Waiting for AI service response (retrying automatically in 5s)...';
+                        message.className = 'form-message';
+                    } else {
+                        message.textContent = 'Surveillance check failed: ' + error.message;
+                        message.className = 'form-message error';
+                    }
+                }
             }
         }
 
