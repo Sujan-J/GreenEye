@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>GreenEye | Student Portal</title>
+    <link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+<div class="app">
+    <aside class="sidebar">
+        <div class="brand">
+            <span class="brand-icon">🌱</span>
+            <span>GreenEye</span>
+        </div>
+
+        <div class="sidebar-label">STUDENT PORTAL</div>
+
+        <nav>
+            <a class="active" href="#student-summary">📊 <span>Overview</span></a>
+            <a href="#student-violations">🚨 <span>My Fines</span></a>
+            <a href="#student-appeals">⚖️ <span>My Appeals</span></a>
+        </nav>
+
+        <div class="theme-switcher">
+            <button id="themeToggle" type="button">🌙 Dark Mode</button>
+        </div>
+
+        <div class="theme-switcher">
+            <button id="logoutBtn" type="button">🚪 Logout</button>
+        </div>
+
+        <div class="sidebar-bottom">
+            <div class="system-status">
+                <span class="status-dot"></span>
+                Student Session
+            </div>
+        </div>
+    </aside>
+
+    <main class="main-content">
+        <header class="topbar">
+            <div>
+                <h1>Student Portal</h1>
+                <p>View verified violations, pay fines via UPI QR, or submit an appeal</p>
+            </div>
+
+            <div class="admin-profile">
+                <div class="admin-avatar" id="studentAvatar">S</div>
+                <div>
+                    <strong id="studentProfileName">Student</strong>
+                    <small id="studentProfileId">-</small>
+                </div>
+            </div>
+        </header>
+
+        <section id="student-summary" class="cards">
+            <div class="card">
+                <div class="card-icon violation-icon">🚨</div>
+                <div>
+                    <small>Confirmed Violations</small>
+                    <strong id="studentViolationCount">0</strong>
+                </div>
+            </div>
+            <div class="card">
+                <div class="card-icon pending-icon">⏳</div>
+                <div>
+                    <small>Unpaid Fines</small>
+                    <strong id="studentUnpaidAmount">₹0</strong>
+                </div>
+            </div>
+            <div class="card">
+                <div class="card-icon fine-icon">✓</div>
+                <div>
+                    <small>Paid Fines</small>
+                    <strong id="studentPaidAmount">₹0</strong>
+                </div>
+            </div>
+            <div class="card">
+                <div class="card-icon students-icon">⚖️</div>
+                <div>
+                    <small>Submitted Appeals</small>
+                    <strong id="studentAppealCount">0</strong>
+                </div>
+            </div>
+        </section>
+
+        <section class="panel" id="student-violations">
+            <div class="panel-head">
+                <div>
+                    <h2>My Violations &amp; Fines</h2>
+                    <p>Only admin-verified incidents assigned to your student ID appear here</p>
+                </div>
+                <button type="button" class="secondary-btn" onclick="loadStudentPortal()">↻ Refresh</button>
+            </div>
+
+            <div class="table-wrap">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Violation ID</th>
+                            <th>Camera / Location</th>
+                            <th>Fine</th>
+                            <th>Payment</th>
+                            <th>Evidence</th>
+                            <th>Status</th>
+                            <th>Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody id="studentViolationsTable">
+                        <tr><td colspan="7" class="empty">Loading violations...</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </section>
+
+        <section class="panel" id="student-appeals">
+            <div class="panel-head">
+                <div>
+                    <h2>My Appeals &amp; Decisions</h2>
+                    <p>Track submitted appeal explanations and administrative decisions</p>
+                </div>
+            </div>
+
+            <div class="table-wrap">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Appeal ID</th>
+                            <th>Violation ID</th>
+                            <th>Reason</th>
+                            <th>Status</th>
+                            <th>Admin Decision</th>
+                            <th>Date</th>
+                        </tr>
+                    </thead>
+                    <tbody id="studentAppealsTable">
+                        <tr><td colspan="6" class="empty">Loading appeals...</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </section>
+    </main>
+</div>
+
+<!-- EVIDENCE MODAL -->
+<div id="evidenceModal" class="modal-backdrop" onclick="if(event.target === this) closeEvidenceModal()">
+    <div class="evidence-modal-card">
+        <button type="button" class="modal-close-btn" onclick="closeEvidenceModal()">✕ Close</button>
+        <h3 id="evidenceModalTitle">Evidence Preview</h3>
+        <img id="evidencePreviewImage" src="" alt="Evidence" style="display:none; max-width:100%; max-height:65vh; object-fit:contain; margin-top:15px; border-radius:8px;">
+        <video id="evidencePreviewVideo" controls style="display:none; max-width:100%; max-height:65vh; margin-top:15px; border-radius:8px;"></video>
+    </div>
+</div>
+
+<!-- UPI QR MODAL -->
+<div id="qrModal" class="modal-backdrop" onclick="if(event.target === this) closeQrModal()">
+    <div class="evidence-modal-card" style="max-width:440px;">
+        <button type="button" class="modal-close-btn" onclick="closeQrModal()">✕ Close</button>
+        <h3>Pay Fine via UPI QR</h3>
+        <p id="qrSummaryText" style="margin-top:8px;"></p>
+        <img id="qrCodeImage" src="" alt="UPI QR Code" style="width:220px; height:220px; margin:12px auto; display:block; background:white; padding:8px; border-radius:8px;">
+        <p id="qrUpiDetails" style="font-size:13px; word-break:break-all;"></p>
+        <p class="form-message" style="margin-top:10px; font-size:12px;">
+            Manual Admin Verification: Automatic bank/UPI webhook verification is not active. Share your UPI transaction reference with the campus administrator after payment.
+        </p>
+    </div>
+</div>
+
+<script src="/js/student.js"></script>
+</body>
+</html>

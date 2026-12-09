@@ -52,6 +52,14 @@
                 💰 <span>Fines</span>
             </a>
 
+            <a href="#appeals">
+                ⚖️ <span>Appeals</span>
+            </a>
+
+            <a href="#notifications">
+                ✉️ <span>Notifications</span>
+            </a>
+
             <a href="#reports">
                 📈 <span>Reports</span>
             </a>
@@ -175,31 +183,39 @@
         <section class="panel" id="violations">
 
             <div class="panel-head">
-                <button
-                    type="button"
-                    onclick="downloadProtectedCSV()"
-                    style="
-                        display: inline-block;
-                        margin-left: 8px;
-                        padding: 8px 12px;
-                        border-radius: 6px;
-                        background: #146c43;
-                        color: white;
-                        border: none;
-                        cursor: pointer;
-                    "
-                >
-                    ⬇ Download CSV Report
-                </button>
-
                 <div>
                     <h2>Recent Violations</h2>
                     <p>Latest detected littering incidents</p>
                 </div>
 
-                <button class="secondary-btn" onclick="loadData()">
-                    ↻ Refresh
-                </button>
+                <div class="panel-actions">
+                    <div class="filter-btn-group" role="group" aria-label="Filter violations by status">
+                        <button type="button" class="secondary-btn filter-btn" data-violation-filter="All" onclick="setViolationStatusFilter('All')">
+                            All
+                        </button>
+                        <button type="button" class="secondary-btn filter-btn" data-violation-filter="Pending Admin Review" onclick="setViolationStatusFilter('Pending Admin Review')">
+                            Pending Review
+                        </button>
+                        <button type="button" class="secondary-btn filter-btn" data-violation-filter="Confirmed Violation" onclick="setViolationStatusFilter('Confirmed Violation')">
+                            Confirmed
+                        </button>
+                        <button type="button" class="secondary-btn filter-btn" data-violation-filter="Rejected Violation" onclick="setViolationStatusFilter('Rejected Violation')">
+                            Rejected
+                        </button>
+                    </div>
+
+                    <button
+                        type="button"
+                        class="primary-btn"
+                        onclick="downloadProtectedCSV()"
+                    >
+                        ⬇ Download CSV Report
+                    </button>
+
+                    <button type="button" class="secondary-btn" onclick="loadData()">
+                        ↻ Refresh
+                    </button>
+                </div>
 
             </div>
 
@@ -225,7 +241,7 @@
                     <tbody id="violationTable">
 
                         <tr>
-                            <td colspan="6" class="empty">
+                            <td colspan="8" class="empty">
                                 Loading violations...
                             </td>
                         </tr>
@@ -363,25 +379,20 @@
             </div>
 
             <!-- SURVEILLANCE FILTERS -->
-            <div style="display:flex; gap:10px; flex-wrap:wrap; margin:15px 0;">
+            <div class="surveillance-filters">
 
                 <input
                     type="text"
                     id="surveillanceSearch"
+                    class="filter-input filter-search"
                     placeholder="🔍 Search by Violation ID or Student ID..."
                     oninput="surveillanceCurrentPage = 1; filterSurveillanceActivity()"
-                    style="
-                        padding: 10px;
-                        border: 1px solid #ddd;
-                        border-radius: 8px;
-                        width: 280px;
-                        outline: none;
-                    "
                 >
 
                 <select
                     id="surveillanceStatus"
-                    onchange="filterSurveillanceActivity()"
+                    class="filter-select"
+                    onchange="surveillanceCurrentPage = 1; filterSurveillanceActivity()"
                 >
                     <option value="">All Statuses</option>
                     <option value="Pending Review">Pending Review</option>
@@ -390,7 +401,8 @@
 
                 <select
                     id="surveillanceType"
-                    onchange="filterSurveillanceActivity()"
+                    class="filter-select"
+                    onchange="surveillanceCurrentPage = 1; filterSurveillanceActivity()"
                 >
                     <option value="">All Types</option>
                     <option value="Littering">Littering</option>
@@ -401,17 +413,17 @@
                 <input
                     type="date"
                     id="surveillanceStartDate"
+                    class="filter-input"
                     onchange="surveillanceCurrentPage = 1; filterSurveillanceActivity()"
                     title="Start Date"
-                    style="padding:10px; border:1px solid #ddd; border-radius:8px;"
                 >
 
                 <input
                     type="date"
                     id="surveillanceEndDate"
+                    class="filter-input"
                     onchange="surveillanceCurrentPage = 1; filterSurveillanceActivity()"
                     title="End Date"
-                    style="padding:10px; border:1px solid #ddd; border-radius:8px;"
                 >
 
             </div>
@@ -457,8 +469,8 @@
 
                     <select
                         id="surveillancePageSize"
+                        class="filter-select"
                         onchange="changeSurveillancePageSize()"
-                        style="padding:6px; border-radius:6px;"
                     >
                         <option value="10" selected>10</option>
                         <option value="20">20</option>
@@ -731,6 +743,19 @@
 
                     </div>
 
+                    <div class="form-group">
+
+                        <label>Student Portal Password (optional)</label>
+
+                        <input
+                            name="password"
+                            type="password"
+                            minlength="6"
+                            placeholder="Min 6 chars for student login"
+                        >
+
+                    </div>
+
 
                     <button type="submit" class="primary-btn">
                         + Register Student
@@ -791,6 +816,11 @@
 
                         </select>
 
+                        <label class="consent-label">
+                            <input type="checkbox" id="faceConsentCheckbox">
+                            Student consent obtained for biometric face enrollment
+                        </label>
+
                         <button
                             type="button"
                             id="startCameraBtn"
@@ -805,7 +835,25 @@
                             class="primary-btn"
                             disabled
                         >
-                            Capture & Enroll Face
+                            Capture &amp; Enroll Face (Webcam)
+                        </button>
+
+                        <label for="facePhotoInput" style="margin-top:8px;">
+                            Or Upload Student Photograph(s) (1–5 photos)
+                        </label>
+                        <input
+                            type="file"
+                            id="facePhotoInput"
+                            class="filter-input"
+                            accept="image/*"
+                            multiple
+                        >
+                        <button
+                            type="button"
+                            id="enrollPhotoBtn"
+                            class="primary-btn"
+                        >
+                            🖼 Enroll from Photo(s)
                         </button>
 
                         <button
@@ -817,20 +865,19 @@
                             🔍 Identify Face
                         </button>
 
-                        <button id="startSurveillanceBtn">▶ Start Surveillance</button>
-                        <button id="stopSurveillanceBtn" disabled>⏹ Stop Surveillance</button>
-                        
-                        <button onclick="setViolationStatusFilter('All')">
-                        All
-                        </button>
+                        <label for="cameraSelect" style="margin-top:8px;">
+                            Active Camera (optional)
+                        </label>
+                        <select id="cameraSelect" class="filter-select">
+                            <option value="">Default / Unregistered Camera</option>
+                        </select>
 
-                        <button onclick="setViolationStatusFilter('Pending Review')">
-                        Pending
-                        </button>
+                        <button type="button" id="startSurveillanceBtn" class="primary-btn">▶ Start Surveillance</button>
+                        <button type="button" id="stopSurveillanceBtn" class="secondary-btn" disabled>⏹ Stop Surveillance</button>
 
-                        <button onclick="setViolationStatusFilter('Reviewed')">
-                        Reviewed
-                        </button>
+                        <p class="disclaimer-note">
+                            Note: Face matching suggests a candidate identity only and does not prove littering. Admin review is required before confirming a violation or issuing a fine.
+                        </p>
 
                         <p
                             id="faceMessage"
@@ -843,30 +890,45 @@
 
             </div>
 
+            <!-- REGISTERED CAMERAS -->
+            <div class="form-container" style="margin-top:20px;">
+                <h3>📹 Register Surveillance Camera</h3>
+                <div class="video-upload-controls">
+                    <input type="text" id="cameraIdInput" class="filter-input" placeholder="Camera ID (e.g. CAM-01)">
+                    <input type="text" id="cameraNameInput" class="filter-input" placeholder="Camera Name (e.g. Main Gate)">
+                    <input type="text" id="cameraLocationInput" class="filter-input" placeholder="Location (e.g. CSE Block)">
+                    <button type="button" id="addCameraBtn" class="secondary-btn">+ Add Camera</button>
+                </div>
+                <p id="cameraFormMessage" class="form-message"></p>
+            </div>
+
             <!-- STUDENT TABLE -->
 
             <div
-                class="video-upload-panel"
+                class="video-upload-panel form-container"
                 id="camera"
-                style="margin: 24px 0; padding: 20px;"
             >
                 <h3>🎬 Detect Litter from Uploaded Video</h3>
 
-                <input
-                    type="file"
-                    id="videoFileInput"
-                    accept="video/*"
-                >
+                <div class="video-upload-controls">
+                    <input
+                        type="file"
+                        id="videoFileInput"
+                        class="filter-input"
+                        accept="video/*"
+                    >
 
-                <input
-                    type="text"
-                    id="videoStudentId"
-                    placeholder="Student ID (optional)"
-                >
+                    <input
+                        type="text"
+                        id="videoStudentId"
+                        class="filter-input"
+                        placeholder="Student ID (optional)"
+                    >
 
-                <button id="analyzeVideoBtn">
-                    🔍 Analyze Video
-                </button>
+                    <button type="button" id="analyzeVideoBtn" class="primary-btn">
+                        🔍 Analyze Video
+                    </button>
+                </div>
 
                 <p
                     id="videoAnalysisMessage"
@@ -913,48 +975,81 @@
             </div>
 
         </section>
-        
-        <!-- EVIDENCE IMAGE PREVIEW MODAL -->
-        <div id="evidenceModal"
-            onclick="if(event.target === this) closeEvidencePreview()"
-            style="
-                display: none;
-                position: fixed;
-                inset: 0;
-                background: rgba(0, 0, 0, 0.85);
-                z-index: 9999;
-                justify-content: center;
-                align-items: center;
-                padding: 20px;
-            ">
 
-            <div style="
-                background: white;
-                padding: 20px;
-                border-radius: 12px;
-                max-width: 800px;
-                width: 100%;
-                text-align: center;
-                position: relative;
-            ">
+        <!-- APPEALS MANAGEMENT SECTION -->
+        <section class="panel" id="appeals">
+            <div class="panel-head">
+                <div>
+                    <h2>⚖️ Student Appeals</h2>
+                    <p>Review student explanations, inspect evidence, and approve or reject appeals</p>
+                </div>
+                <button type="button" class="secondary-btn" onclick="loadAppeals()">↻ Refresh</button>
+            </div>
+            <div class="table-wrap">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Appeal ID</th>
+                            <th>Violation</th>
+                            <th>Student</th>
+                            <th>Explanation</th>
+                            <th>Evidence</th>
+                            <th>Status</th>
+                            <th>Decision</th>
+                            <th>Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody id="appealsTable">
+                        <tr><td colspan="8" class="empty">Loading appeals...</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </section>
+
+        <!-- EMAIL NOTIFICATION LOGS SECTION -->
+        <section class="panel" id="notifications">
+            <div class="panel-head">
+                <div>
+                    <h2>✉️ Email Notification Logs</h2>
+                    <p>Delivery audit log for Nodemailer notifications (approvals, fines, appeals, payments)</p>
+                </div>
+                <button type="button" class="secondary-btn" onclick="loadNotificationLogs()">↻ Refresh</button>
+            </div>
+            <div class="table-wrap">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Event</th>
+                            <th>Recipient</th>
+                            <th>Related ID</th>
+                            <th>Subject</th>
+                            <th>Status</th>
+                            <th>Details</th>
+                            <th>Time</th>
+                        </tr>
+                    </thead>
+                    <tbody id="notificationsTable">
+                        <tr><td colspan="7" class="empty">Loading notification logs...</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </section>
+        
+        <!-- EVIDENCE IMAGE / VIDEO PREVIEW MODAL -->
+        <div id="evidenceModal"
+            class="modal-backdrop"
+            onclick="if(event.target === this) closeEvidencePreview()">
+
+            <div class="evidence-modal-card">
 
                 <button
-                    onclick="closeEvidencePreview()"
-                    style="
-                        position: absolute;
-                        top: 10px;
-                        right: 10px;
-                        border: none;
-                        background: #dc3545;
-                        color: white;
-                        padding: 7px 12px;
-                        border-radius: 5px;
-                        cursor: pointer;
-                    ">
+                    type="button"
+                    class="modal-close-btn"
+                    onclick="closeEvidencePreview()">
                     ✕ Close
                 </button>
 
-                <h3>Evidence Image</h3>
+                <h3 id="evidenceModalTitle">Evidence Image</h3>
 
                 <img
                     id="evidencePreviewImage"
@@ -969,6 +1064,55 @@
                     "
                 >
 
+                <video
+                    id="evidencePreviewVideo"
+                    controls
+                    style="
+                        display: none;
+                        max-width: 100%;
+                        max-height: 65vh;
+                        margin-top: 15px;
+                        border-radius: 8px;
+                    "
+                ></video>
+
+            </div>
+        </div>
+
+        <!-- ADMIN REVIEW & FINE MODAL -->
+        <div id="reviewModal" class="modal-backdrop" onclick="if(event.target === this) closeReviewModal()">
+            <div class="evidence-modal-card" style="max-width:500px; text-align:left;">
+                <button type="button" class="modal-close-btn" onclick="closeReviewModal()">✕ Close</button>
+                <h3>Admin Violation Review</h3>
+                <p id="reviewViolationSummary" class="disclaimer-note"></p>
+                <div class="form-group" style="margin-top:12px;">
+                    <label for="reviewStudentSelect">Verified Student</label>
+                    <select id="reviewStudentSelect" class="filter-select"></select>
+                </div>
+                <div class="form-group" style="margin-top:12px;">
+                    <label for="reviewFineInput">Fine Amount (₹)</label>
+                    <input type="number" id="reviewFineInput" class="filter-input" value="100" min="1">
+                </div>
+                <div class="form-group" style="margin-top:12px;">
+                    <label for="reviewNotesInput">Review Notes (optional)</label>
+                    <input type="text" id="reviewNotesInput" class="filter-input" placeholder="Verification note...">
+                </div>
+                <div style="display:flex; gap:10px; margin-top:16px;">
+                    <button type="button" id="confirmViolationBtn" class="primary-btn">✓ Confirm &amp; Issue Fine</button>
+                    <button type="button" id="rejectViolationBtn" class="delete-btn table-btn">✕ Reject Violation</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- ADMIN UPI QR MODAL -->
+        <div id="qrModal" class="modal-backdrop" onclick="if(event.target === this) closeQrModal()">
+            <div class="evidence-modal-card" style="max-width:440px;">
+                <button type="button" class="modal-close-btn" onclick="closeQrModal()">✕ Close</button>
+                <h3>Fine Payment UPI QR</h3>
+                <p id="qrSummaryText" style="margin-top:8px;"></p>
+                <img id="qrCodeImage" src="" alt="UPI QR Code" style="width:220px; height:220px; margin:12px auto; display:block; background:white; padding:8px; border-radius:8px;">
+                <p id="qrUpiDetails" style="font-size:13px; word-break:break-all;"></p>
+                <p class="disclaimer-note">Manual Verification: Confirm payment with transaction reference once received.</p>
             </div>
         </div>
 

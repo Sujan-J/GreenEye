@@ -2,6 +2,8 @@
 
 let faceModelsLoaded = false;
 let identifiedStudentId = null;
+let cachedStudents = [];
+let cachedViolations = [];
 let surveillanceTimer = null;
 let surveillanceRecords = [];
 // SURVEILLANCE PAGINATION
@@ -89,10 +91,39 @@ async function startFaceCamera() {
 
 /* ================= FACE ENROLLMENT ================= */
 
+async function saveFaceDescriptors(studentId, descriptors, source) {
+    const response = await apiFetch(
+        `/api/students/${encodeURIComponent(studentId)}`,
+        {
+            method: 'PUT',
+            headers: {
+                'Content-Type': 'application/json'
+            },
+            body: JSON.stringify({
+                faceDescriptors: descriptors,
+                faceConsentGiven: true,
+                faceEnrollmentSource: source
+            })
+        }
+    );
+
+    const result = await response.json();
+    if (!response.ok) {
+        throw new Error(result.message || 'Unable to save face data');
+    }
+
+    const idx = cachedStudents.findIndex(s => s.studentId === studentId);
+    if (idx !== -1) {
+        cachedStudents[idx] = result;
+    }
+    return result;
+}
+
 async function enrollFace() {
 
     const video = document.getElementById('faceVideo');
     const studentSelect = document.getElementById('faceStudentSelect');
+    const consentCheckbox = document.getElementById('faceConsentCheckbox');
     const captureButton = document.getElementById('captureFaceBtn');
     const message = document.getElementById('faceMessage');
     const status = document.getElementById('faceStatus');
@@ -101,6 +132,12 @@ async function enrollFace() {
 
     if (!studentId) {
         message.textContent = 'Please select a student first.';
+        message.className = 'form-message error';
+        return;
+    }
+
+    if (!consentCheckbox?.checked) {
+        message.textContent = 'Please confirm student biometric consent before enrolling.';
         message.className = 'form-message error';
         return;
     }
@@ -147,52 +184,26 @@ async function enrollFace() {
             return;
         }
 
-        const descriptor =
-            Array.from(detection.descriptor);
-
-        console.log(
-            'Face descriptor generated:',
-            descriptor.length,
-            'values'
-        );
+        const descriptor = Array.from(detection.descriptor);
+        const existingStudent = cachedStudents.find(s => s.studentId === studentId);
+        const existingSamples = Array.isArray(existingStudent?.faceDescriptors)
+            ? existingStudent.faceDescriptors.filter(d => Array.isArray(d) && d.length === 128)
+            : [];
+        const combinedSamples = [...existingSamples.slice(-4), descriptor];
 
         message.textContent =
-            'Face detected. Saving face data...';
+            `Face detected (${combinedSamples.length} sample(s)). Saving face data...`;
 
-        const response = await apiFetch(
-            `/api/students/${encodeURIComponent(studentId)}`,
-            {
-                method: 'PUT',
-                headers: {
-                    'Content-Type': 'application/json'
-                },
-                body: JSON.stringify({
-                    faceDescriptor: descriptor
-                })
-            }
-        );
-
-        const result = await response.json();
-
-        if (!response.ok) {
-            throw new Error(
-                result.message || 'Unable to save face data'
-            );
-        }
+        await saveFaceDescriptors(studentId, combinedSamples, 'webcam');
 
         status.textContent = 'Face Enrolled ✓';
         status.className = 'face-status enrolled';
 
         message.textContent =
-            '✓ Face enrolled successfully for ' + studentId;
+            `✓ Face enrolled successfully for ${studentId} (${combinedSamples.length} sample(s) saved).`;
 
         message.className =
             'form-message success';
-
-        console.log(
-            'Face enrollment successful:',
-            result
-        );
 
     } catch (error) {
 
@@ -213,16 +224,216 @@ async function enrollFace() {
     }
 }
 
-function setViolationStatusFilter(status) {
-  localStorage.setItem(
-    'violationStatusFilter',
-    status
-  );
+async function enrollFaceFromPhotos() {
+    const fileInput = document.getElementById('facePhotoInput');
+    const studentSelect = document.getElementById('faceStudentSelect');
+    const consentCheckbox = document.getElementById('faceConsentCheckbox');
+    const enrollBtn = document.getElementById('enrollPhotoBtn');
+    const message = document.getElementById('faceMessage');
+    const status = document.getElementById('faceStatus');
 
-  window.location.reload();
+    const studentId = studentSelect?.value;
+    const files = Array.from(fileInput?.files || []).slice(0, 5);
+
+    if (!studentId) {
+        message.textContent = 'Please select a student first.';
+        message.className = 'form-message error';
+        return;
+    }
+    if (!consentCheckbox?.checked) {
+        message.textContent = 'Please confirm student biometric consent before enrolling.';
+        message.className = 'form-message error';
+        return;
+    }
+    if (!faceModelsLoaded) {
+        message.textContent = 'Face recognition models are still loading.';
+        message.className = 'form-message error';
+        return;
+    }
+    if (!files.length) {
+        message.textContent = 'Please choose 1 to 5 student photographs first.';
+        message.className = 'form-message error';
+        return;
+    }
+
+    try {
+        if (enrollBtn) enrollBtn.disabled = true;
+        message.textContent = `Processing ${files.length} photograph(s)...`;
+        message.className = 'form-message';
+
+        const descriptors = [];
+        for (const file of files) {
+            const imgUrl = URL.createObjectURL(file);
+            try {
+                const img = await new Promise((resolve, reject) => {
+                    const el = new Image();
+                    el.onload = () => resolve(el);
+                    el.onerror = () => reject(new Error(`Unable to decode ${file.name}`));
+                    el.src = imgUrl;
+                });
+
+                const detection = await faceapi
+                    .detectSingleFace(
+                        img,
+                        new faceapi.TinyFaceDetectorOptions({
+                            inputSize: 416,
+                            scoreThreshold: 0.45
+                        })
+                    )
+                    .withFaceLandmarks()
+                    .withFaceDescriptor();
+
+                if (detection?.descriptor?.length === 128) {
+                    descriptors.push(Array.from(detection.descriptor));
+                }
+            } finally {
+                URL.revokeObjectURL(imgUrl);
+            }
+        }
+
+        if (!descriptors.length) {
+            message.textContent = 'No clear face detected in the uploaded photograph(s).';
+            message.className = 'form-message error';
+            return;
+        }
+
+        await saveFaceDescriptors(studentId, descriptors, 'photo');
+
+        status.textContent = 'Face Enrolled ✓';
+        status.className = 'face-status enrolled';
+        message.textContent = `✓ Photo enrollment completed for ${studentId} (${descriptors.length}/${files.length} usable photo(s)).`;
+        message.className = 'form-message success';
+        if (fileInput) fileInput.value = '';
+    } catch (error) {
+        console.error('Photo enrollment error:', error);
+        message.textContent = 'Photo enrollment failed: ' + error.message;
+        message.className = 'form-message error';
+    } finally {
+        if (enrollBtn) enrollBtn.disabled = false;
+    }
+}
+
+function updateFaceEnrollmentBadge(studentId) {
+  const status = document.getElementById('faceStatus');
+  if (!status) return;
+
+  const student = cachedStudents.find(s => s.studentId === studentId);
+  const enrolled =
+    student &&
+    Array.isArray(student.faceDescriptor) &&
+    student.faceDescriptor.length === 128;
+
+  if (enrolled) {
+    status.textContent = 'Face Enrolled ✓';
+    status.className = 'face-status enrolled';
+  } else {
+    status.textContent = 'Not Enrolled';
+    status.className = 'face-status';
+  }
+}
+
+function syncViolationFilterButtons() {
+  document.querySelectorAll('[data-violation-filter]').forEach(btn => {
+    btn.classList.toggle(
+      'active',
+      btn.dataset.violationFilter === violationStatusFilter
+    );
+  });
+}
+
+function setViolationStatusFilter(status) {
+  violationStatusFilter = status;
+  localStorage.setItem('violationStatusFilter', status);
+  syncViolationFilterButtons();
+  renderViolationsTable(cachedViolations);
 }
 
 /* ================= FACE IDENTIFICATION ================= */
+
+function matchFaceDescriptor(probeDescriptor, students) {
+    const enrolledStudents = students.filter(student => {
+        const hasMulti = Array.isArray(student.faceDescriptors) &&
+            student.faceDescriptors.some(d => Array.isArray(d) && d.length === 128);
+        const hasSingle = Array.isArray(student.faceDescriptor) &&
+            student.faceDescriptor.length === 128;
+        return hasMulti || hasSingle;
+    });
+
+    if (enrolledStudents.length === 0) {
+        return { status: 'no_enrolled', match: null, bestDistance: Infinity, secondBestDistance: Infinity };
+    }
+
+    let bestMatch = null;
+    let bestDistance = Infinity;
+    let secondBestDistance = Infinity;
+
+    for (const student of enrolledStudents) {
+        const samples = [];
+        if (Array.isArray(student.faceDescriptors) && student.faceDescriptors.length) {
+            student.faceDescriptors.forEach(d => {
+                if (Array.isArray(d) && d.length === 128) samples.push(d);
+            });
+        }
+        if (Array.isArray(student.faceDescriptor) && student.faceDescriptor.length === 128) {
+            samples.push(student.faceDescriptor);
+        }
+
+        let studentMinDist = Infinity;
+        for (const sample of samples) {
+            const dist = faceapi.euclideanDistance(probeDescriptor, new Float32Array(sample));
+            if (dist < studentMinDist) studentMinDist = dist;
+        }
+
+        if (studentMinDist < bestDistance) {
+            secondBestDistance = bestDistance;
+            bestDistance = studentMinDist;
+            bestMatch = student;
+        } else if (studentMinDist < secondBestDistance) {
+            secondBestDistance = studentMinDist;
+        }
+    }
+
+    const MATCH_THRESHOLD = 0.52;
+    const AMBIGUITY_MARGIN = 0.08;
+
+    if (!bestMatch || bestDistance > MATCH_THRESHOLD) {
+        return { status: 'unknown', match: null, bestDistance, secondBestDistance };
+    }
+
+    if (
+        Number.isFinite(secondBestDistance) &&
+        secondBestDistance <= 0.60 &&
+        (secondBestDistance - bestDistance) < AMBIGUITY_MARGIN
+    ) {
+        return { status: 'ambiguous', match: null, bestDistance, secondBestDistance };
+    }
+
+    return { status: 'matched', match: bestMatch, bestDistance, secondBestDistance };
+}
+
+async function identifyFaceFromElement(mediaEl) {
+    if (!faceModelsLoaded || !mediaEl) {
+        return { status: 'not_ready', match: null };
+    }
+
+    const detection = await faceapi
+        .detectSingleFace(
+            mediaEl,
+            new faceapi.TinyFaceDetectorOptions({
+                inputSize: 416,
+                scoreThreshold: 0.5
+            })
+        )
+        .withFaceLandmarks()
+        .withFaceDescriptor();
+
+    if (!detection) {
+        return { status: 'no_face', match: null };
+    }
+
+    const students = cachedStudents.length ? cachedStudents : await getJSON('/api/students');
+    return matchFaceDescriptor(detection.descriptor, students);
+}
 
 async function identifyFace() {
 
@@ -267,22 +478,14 @@ async function identifyFace() {
         message.className =
             'form-message';
 
+        // Refresh student descriptors so latest enrollments are included
+        cachedStudents = await getJSON('/api/students');
 
-        /* Detect current face */
+        const outcome = await identifyFaceFromElement(video);
 
-        const detection = await faceapi
-            .detectSingleFace(
-                video,
-                new faceapi.TinyFaceDetectorOptions({
-                    inputSize: 416,
-                    scoreThreshold: 0.5
-                })
-            )
-            .withFaceLandmarks()
-            .withFaceDescriptor();
+        if (outcome.status === 'no_face') {
 
-
-        if (!detection) {
+            identifiedStudentId = null;
 
             message.textContent =
                 'No clear face detected. Please face the camera.';
@@ -293,24 +496,9 @@ async function identifyFace() {
             return;
         }
 
+        if (outcome.status === 'no_enrolled') {
 
-        /* Get registered students */
-
-        const students =
-            await getJSON('/api/students');
-
-
-        /* Keep only students with enrolled faces */
-
-        const enrolledStudents =
-            students.filter(
-                student =>
-                    Array.isArray(student.faceDescriptor) &&
-                    student.faceDescriptor.length === 128
-            );
-
-
-        if (enrolledStudents.length === 0) {
+            identifiedStudentId = null;
 
             message.textContent =
                 'No students have enrolled face data yet.';
@@ -321,75 +509,37 @@ async function identifyFace() {
             return;
         }
 
+        if (outcome.status === 'ambiguous') {
 
-        /* Find closest face */
-
-        let bestMatch = null;
-
-        let bestDistance = Infinity;
-
-
-        for (const student of enrolledStudents) {
-
-            const storedDescriptor =
-                new Float32Array(
-                    student.faceDescriptor
-                );
-
-
-            const distance =
-                faceapi.euclideanDistance(
-                    detection.descriptor,
-                    storedDescriptor
-                );
-
-
-            if (distance < bestDistance) {
-
-                bestDistance = distance;
-
-                bestMatch = student;
-            }
-        }
-
-
-        /*
-         * Lower distance means a closer face match.
-         * 0.55 is a reasonable starting threshold
-         * for this college-project prototype.
-         */
-
-        const MATCH_THRESHOLD = 0.55;
-
-
-        if (
-            bestMatch &&
-            bestDistance <= MATCH_THRESHOLD
-        ) {
-
-            identifiedStudentId = bestMatch.studentId;
+            identifiedStudentId = null;
 
             message.innerHTML = `
-                <strong>✓ Student Identified</strong><br>
-                ${escapeHTML(bestMatch.studentId)}
+                <strong>⚠ Ambiguous Match — Marked Unknown</strong><br>
+                Two enrolled students matched too closely (${outcome.bestDistance.toFixed(3)} vs ${outcome.secondBestDistance.toFixed(3)}).
+            `;
+
+            message.className =
+                'form-message error';
+
+            return;
+        }
+
+        if (outcome.status === 'matched' && outcome.match) {
+
+            identifiedStudentId = outcome.match.studentId;
+
+            message.innerHTML = `
+                <strong>✓ Suggested Match (Requires Admin Review)</strong><br>
+                ${escapeHTML(outcome.match.studentId)}
                 -
-                ${escapeHTML(bestMatch.name)}
+                ${escapeHTML(outcome.match.name)}
                 <br>
                 Match distance:
-                ${bestDistance.toFixed(3)}
+                ${outcome.bestDistance.toFixed(3)}
             `;
 
             message.className =
                 'form-message success';
-
-
-            console.log(
-                'Student identified:',
-                bestMatch.studentId,
-                bestMatch.name,
-                'distance:',
-                bestDistance
-            );
 
         } else {
 
@@ -400,20 +550,12 @@ async function identifyFace() {
                 No registered student matched this face.
                 <br>
                 Closest distance:
-                ${bestDistance.toFixed(3)}
+                ${Number.isFinite(outcome.bestDistance) ? outcome.bestDistance.toFixed(3) : '-'}
             `;
 
             message.className =
                 'form-message error';
-
-
-            console.log(
-                'No matching student found.',
-                'Best distance:',
-                bestDistance
-            );
         }
-
 
     } catch (error) {
 
@@ -469,16 +611,28 @@ async function analyzeUploadedVideo() {
 
   if (studentId) {
     formData.append(
-      'studentId',
+      'suggestedStudentId',
       studentId
     );
   }
+
+  const selectedCameraId = document.getElementById('cameraSelect')?.value;
+  if (selectedCameraId) {
+    formData.append('cameraId', selectedCameraId);
+  }
+
+  const analyzeBtn =
+    document.getElementById('analyzeVideoBtn');
 
   message.textContent =
     'Analyzing video. Please wait...';
 
   message.className =
     'form-message';
+
+  if (analyzeBtn) {
+    analyzeBtn.disabled = true;
+  }
 
   try {
     const response = await apiFetch(
@@ -498,29 +652,44 @@ async function analyzeUploadedVideo() {
       );
     }
 
-    if (result.eventDetected) {
-    message.textContent =
-        `🚨 Suspected littering event at ` +
-        `${result.detectedAtSeconds}s. ` +
-        'Evidence image and review record created.';
+    if (result.duplicate) {
+      message.textContent =
+          '⚠️ Duplicate video or recent violation already recorded. Existing record kept.';
 
-    message.className =
-        'form-message success';
+      message.className =
+          'form-message';
+
+    } else if (result.eventDetected) {
+      const personNote = result.aiResult?.personDetected
+          ? ` (${result.aiResult.personCount} person detected)`
+          : '';
+      message.textContent =
+          `🚨 Suspected littering event at ` +
+          `${result.detectedAtSeconds}s${personNote}. ` +
+          'Evidence image and review record created.';
+
+      message.className =
+          'form-message success';
+
+      await Promise.all([
+        loadData(),
+        loadSurveillanceActivity(true)
+      ]);
 
     } else if (result.litterDetected) {
-    message.textContent =
-        'ℹ Litter was visible at the start of the video. ' +
-        'No new littering event was created.';
+      message.textContent =
+          'ℹ Litter was already visible from the start of the video. ' +
+          'No new littering event was created.';
 
-    message.className =
-        'form-message';
+      message.className =
+          'form-message';
 
     } else {
-    message.textContent =
-        '✅ No litter or littering event detected.';
+      message.textContent =
+          '✅ No litter or littering event detected.';
 
-    message.className =
-        'form-message success';
+      message.className =
+          'form-message success';
     }
   } catch (error) {
     message.textContent =
@@ -529,6 +698,10 @@ async function analyzeUploadedVideo() {
 
     message.className =
       'form-message error';
+  } finally {
+    if (analyzeBtn) {
+      analyzeBtn.disabled = false;
+    }
   }
 }
 
@@ -608,12 +781,15 @@ function updateAnalyticsCharts(violations) {
 
     // 2. REVIEW STATUS
 
+    const isPendingStatus = s => ['Pending Admin Review', 'Suspected Littering', 'Pending Review'].includes(s);
+    const isReviewedStatus = s => ['Confirmed Violation', 'Reviewed', 'Approved', 'Paid'].includes(s);
+
     const pendingCount = violations.filter(
-        v => v.status === 'Pending Review'
+        v => isPendingStatus(v.status)
     ).length;
 
     const reviewedCount = violations.filter(
-        v => v.status === 'Reviewed'
+        v => isReviewedStatus(v.status)
     ).length;
 
     const otherCount = violations.length -
@@ -777,6 +953,132 @@ function updateAnalyticsCharts(violations) {
 
 /* ================= LOAD DASHBOARD ================= */
 
+function renderViolationsTable(violations) {
+    const violationTable =
+        document.getElementById('violationTable');
+
+    if (!violationTable) return;
+
+    const filteredViolations = violations
+        .filter(v =>
+            violationStatusFilter === 'All' ||
+            v.status === violationStatusFilter
+        )
+        .slice(0, 10);
+
+    if (filteredViolations.length === 0) {
+        violationTable.innerHTML = `
+            <tr>
+                <td colspan="8" class="empty">
+                    ${
+                        violations.length === 0
+                            ? 'No violations recorded yet.'
+                            : `No violations with status "${escapeHTML(violationStatusFilter)}".`
+                    }
+                </td>
+            </tr>
+        `;
+        return;
+    }
+
+    violationTable.innerHTML = filteredViolations
+        .map(v => {
+            const studentDisplay = v.studentId
+                ? `<strong>${escapeHTML(v.studentId)}</strong><br><small>Verified</small>`
+                : v.suggestedStudentId
+                    ? `<span>${escapeHTML(v.suggestedStudentId)}</span><br><small>Suggested (Unverified)</small>`
+                    : 'Unidentified';
+
+            const locationDisplay = `${v.cameraId ? escapeHTML(v.cameraId) + ' • ' : ''}${escapeHTML(v.location || '-')}` +
+                (v.eventTimestampSeconds !== null && v.eventTimestampSeconds !== undefined
+                    ? `<br><small>@ ${Number(v.eventTimestampSeconds)}s</small>`
+                    : '');
+
+            const typeDisplay = `${escapeHTML(v.type || 'Littering')}` +
+                (v.personDetected ? `<br><small>👤 ${Number(v.personCount || 1)} person(s)</small>` : '');
+
+            const isPending = ['Pending Admin Review', 'Suspected Littering', 'Pending Review'].includes(v.status);
+            const isConfirmed = ['Confirmed Violation', 'Approved', 'Reviewed'].includes(v.status);
+
+            const evidenceImageHtml = v.evidenceImage
+                ? (() => {
+                    const imagePath = String(v.evidenceImage).trim();
+                    const imageUrl =
+                        imagePath.startsWith('http://') ||
+                        imagePath.startsWith('https://')
+                            ? imagePath
+                            : imagePath.startsWith('/')
+                                ? imagePath
+                                : `/${imagePath}`;
+
+                    return `
+                        <button
+                            type="button"
+                            data-action="preview-evidence"
+                            data-evidence-url="${escapeHTML(imageUrl)}"
+                            data-media-type="image"
+                            class="evidence-link"
+                            style="border:none; background:transparent; cursor:pointer;"
+                        >
+                            <img
+                                src="${imageUrl.startsWith('http') ? escapeHTML(imageUrl) : ''}"
+                                data-evidence-url="${escapeHTML(imageUrl)}"
+                                alt="Evidence for ${escapeHTML(v.violationId)}"
+                                class="evidence-thumbnail"
+                                loading="lazy"
+                            >
+                            <span class="evidence-error" style="display:none;">Image unavailable</span>
+                        </button>
+                    `;
+                })()
+                : '—';
+
+            const evidenceVideoBtn = v.evidenceVideo
+                ? `<br><button type="button" class="secondary-btn" style="margin-top:4px; padding:4px 8px; font-size:12px;" data-action="preview-evidence" data-evidence-url="${escapeHTML(v.evidenceVideo)}" data-media-type="video">🎬 Video</button>`
+                : '';
+
+            const paymentButtons = (v.paymentStatus || 'Unpaid') === 'Unpaid' && isConfirmed && Number(v.fineAmount) > 0
+                ? `
+                    <button type="button" data-action="show-qr" data-id="${escapeHTML(v._id)}" class="secondary-btn" style="margin-left:6px; padding:4px 8px; font-size:12px;">📱 QR</button>
+                    <button type="button" data-action="mark-paid" data-id="${escapeHTML(v._id)}" style="margin-left:4px; padding:5px 8px; border:none; border-radius:5px; cursor:pointer; background:#146c43; color:white;">✓ Mark Paid</button>
+                  `
+                : '';
+
+            const reviewButton = isPending
+                ? `<button type="button" data-action="open-review" data-id="${escapeHTML(v._id)}" style="margin-left:8px; padding:5px 8px; border:none; border-radius:5px; cursor:pointer; background:#198754; color:white;">⚖️ Review</button>`
+                : '';
+
+            return `
+                <tr>
+                    <td>${escapeHTML(v.violationId || '-')}</td>
+                    <td>${studentDisplay}</td>
+                    <td>${typeDisplay}</td>
+                    <td>${locationDisplay}</td>
+                    <td>₹${Number(v.fineAmount || 0)}</td>
+                    <td>
+                        <span>${escapeHTML(v.paymentStatus || 'Unpaid')}</span>
+                        ${v.paymentReference ? `<br><small>${escapeHTML(v.paymentReference)}</small>` : ''}
+                        ${paymentButtons}
+                    </td>
+                    <td class="evidence-cell">${evidenceImageHtml}${evidenceVideoBtn}</td>
+                    <td>
+                        <span>${escapeHTML(v.status)}</span>
+                        ${reviewButton}
+                    </td>
+                </tr>
+            `;
+        })
+        .join('');
+
+    violationTable.querySelectorAll('img.evidence-thumbnail').forEach(img => {
+        if (!img.getAttribute('src')) {
+            loadProtectedEvidenceThumbnail(img);
+        } else {
+            img.addEventListener('error', () => loadProtectedEvidenceThumbnail(img), { once: true });
+        }
+    });
+}
+
 async function loadData() {
 
     try {
@@ -785,6 +1087,9 @@ async function loadData() {
             getJSON('/api/students'),
             getJSON('/api/violations')
         ]);
+
+        cachedStudents = students;
+        cachedViolations = violations;
 
         updateAnalyticsCharts(violations);
 
@@ -798,7 +1103,7 @@ async function loadData() {
 
         document.getElementById('pendingCount').textContent =
             violations.filter(
-                v => v.status === 'Pending Review'
+                v => ['Pending Admin Review', 'Suspected Littering', 'Pending Review'].includes(v.status)
             ).length;
 
         document.getElementById('fineCount').textContent =
@@ -848,7 +1153,7 @@ async function loadData() {
             document
             .getElementById('reportPendingReview')
             .textContent = violations.filter(
-                v => v.status === 'Pending Review'
+                v => ['Pending Admin Review', 'Suspected Littering', 'Pending Review'].includes(v.status)
             ).length;
 
             document
@@ -861,12 +1166,12 @@ async function loadData() {
 
             const pendingReviewCount =
             violations.filter(
-                v => v.status === 'Pending Review'
+                v => ['Pending Admin Review', 'Suspected Littering', 'Pending Review'].includes(v.status)
             ).length;
 
             const reviewedCount =
             violations.filter(
-                v => v.status === 'Reviewed'
+                v => ['Confirmed Violation', 'Reviewed', 'Approved', 'Paid'].includes(v.status)
             ).length;
 
             const pendingPercentage =
@@ -894,164 +1199,8 @@ async function loadData() {
 
         /* Violations table */
 
-        const violationTable =
-            document.getElementById('violationTable');
-
-
-        if (violations.length === 0) {
-
-            violationTable.innerHTML = `
-                <tr>
-                    <td colspan="6" class="empty">
-                        No violations recorded yet.
-                    </td>
-                </tr>
-            `;
-
-        } else {
-
-            violationTable.innerHTML =
-                violations
-                    .slice(0, 10)
-                    .filter(v =>
-                        violationStatusFilter === 'All' ||
-                        v.status === violationStatusFilter
-                    )
-                    .map(v => {
-
-                        const statusClass =
-                            v.status === 'Pending Review'
-                                ? 'pending-status'
-                                : 'normal-status';
-
-
-                        return `
-                            <tr>
-
-                                <td>
-                                    ${escapeHTML(v.violationId || '-')}
-                                </td>
-
-                                <td>
-                                    ${escapeHTML(
-                                        v.studentId || 'Unidentified'
-                                    )}
-                                </td>
-
-                                <td>
-                                    ${escapeHTML(v.type || 'Littering')}
-                                </td>
-
-                                <td>
-                                    ${escapeHTML(v.location || '-')}
-                                </td>
-
-                                <td>
-                                    ₹${Number(v.fineAmount || 0)}
-                                </td>
-
-                                <td>
-                                    <span>
-                                        ${v.paymentStatus || 'Unpaid'}
-                                    </span>
-
-                                    ${
-                                        (v.paymentStatus || 'Unpaid') === 'Unpaid'
-                                        ? `
-                                            <button
-                                            onclick="markFinePaid('${v._id}')"
-                                            style="
-                                                margin-left: 8px;
-                                                padding: 5px 8px;
-                                                border: none;
-                                                border-radius: 5px;
-                                                cursor: pointer;
-                                                background: #146c43;
-                                                color: white;
-                                            "
-                                            >
-                                            ✓ Mark Paid
-                                            </button>
-                                        `
-                                        : ''
-                                    }
-                                </td>
-
-                                <td class="evidence-cell">
-                                ${
-                                    v.evidenceImage
-                                    ? (() => {
-                                        const imagePath = String(v.evidenceImage).trim();
-
-                                        const imageUrl =
-                                            imagePath.startsWith('http://') ||
-                                            imagePath.startsWith('https://')
-                                                ? imagePath
-                                                : imagePath.startsWith('/')
-                                                    ? imagePath
-                                                    : `/${imagePath}`;
-
-                                        return `
-                                            <button
-                                                type="button"
-                                                onclick="openEvidencePreview('${escapeHTML(imageUrl)}')"
-                                                class="evidence-link"
-                                                style="border:none; background:transparent; cursor:pointer;"
-                                            >
-                                                <img
-                                                    src="${imageUrl.startsWith('http') ? imageUrl : ''}"
-                                                    data-evidence-url="${escapeHTML(imageUrl)}"
-                                                    alt="Evidence for ${escapeHTML(v.violationId)}"
-                                                    class="evidence-thumbnail"
-                                                    loading="lazy"
-                                                    onerror="loadProtectedEvidenceThumbnail(this)"
-                                                >
-
-                                                <span
-                                                    class="evidence-error"
-                                                    style="display:none;"
-                                                >
-                                                    Image unavailable
-                                                </span>
-                                            </button>
-                                        `;
-                                    })()
-                                    : '—'
-                                }
-                                </td>
-
-                                <td>
-                                    <span>${v.status}</span>
-
-                                    ${
-                                        v.status === 'Pending Review'
-                                        ? `
-                                            <button
-                                            onclick="markViolationReviewed('${v._id}')"
-                                            style="
-                                                margin-left: 8px;
-                                                padding: 5px 8px;
-                                                border: none;
-                                                border-radius: 5px;
-                                                cursor: pointer;
-                                                background: #198754;
-                                                color: white;
-                                            "
-                                            >
-                                            ✓ Mark Reviewed
-                                            </button>
-                                        `
-                                        : ''
-                                    }
-                                    </td>
-
-                            </tr>
-                        `;
-
-                    })
-                    .join('');
-        }
-
+        syncViolationFilterButtons();
+        renderViolationsTable(violations);
 
         /* Student table */
 
@@ -1068,7 +1217,7 @@ async function loadData() {
 
         document.getElementById('violationTable').innerHTML = `
             <tr>
-                <td colspan="6" class="empty">
+                <td colspan="8" class="empty">
                     Unable to load violation data.
                 </td>
             </tr>
@@ -1076,7 +1225,7 @@ async function loadData() {
 
         document.getElementById('studentTable').innerHTML = `
             <tr>
-                <td colspan="6" class="empty">
+                <td colspan="7" class="empty">
                     Unable to load student data.
                 </td>
             </tr>
@@ -1125,7 +1274,7 @@ async function loadTestRecords() {
 
     table.innerHTML = `
         <tr>
-            <td colspan="6" class="empty">Loading test records...</td>
+            <td colspan="7" class="empty">Loading test records...</td>
         </tr>
     `;
 
@@ -1138,7 +1287,7 @@ async function loadTestRecords() {
         if (!records.length) {
             table.innerHTML = `
                 <tr>
-                    <td colspan="6" class="empty">No test records found.</td>
+                    <td colspan="7" class="empty">No test records found.</td>
                 </tr>
             `;
             return;
@@ -1157,7 +1306,9 @@ async function loadTestRecords() {
             
             const evidence = record.evidenceImage
                 ? `<button
-                        onclick="openEvidencePreview('${escapeHTML(record.evidenceImage)}')"
+                        type="button"
+                        data-action="preview-evidence"
+                        data-evidence-url="${escapeHTML(record.evidenceImage)}"
                         style="
                             background: #146c43;
                             color: white;
@@ -1181,7 +1332,9 @@ async function loadTestRecords() {
                     <td>${escapeHTML(date)}</td>
                     <td>
                         <button
-                            onclick="deleteTestRecord('${record._id}')"
+                            type="button"
+                            data-action="delete-test-record"
+                            data-id="${escapeHTML(record._id)}"
                             style="
                                 background: #dc3545;
                                 color: white;
@@ -1203,7 +1356,7 @@ async function loadTestRecords() {
 
         table.innerHTML = `
             <tr>
-                <td colspan="6" class="empty">
+                <td colspan="7" class="empty">
                     Unable to load test records. Check whether test mode is enabled.
                 </td>
             </tr>
@@ -1213,16 +1366,18 @@ async function loadTestRecords() {
 
 /* ============ SURVEILLANCE ACTIVITY ============ */
 
-async function loadSurveillanceActivity() {
+async function loadSurveillanceActivity(silent = false) {
     const table = document.getElementById('surveillanceTable');
 
     if (!table) return;
 
-    table.innerHTML = `
-        <tr>
-            <td colspan="7" class="empty">Loading surveillance activity...</td>
-        </tr>
-    `;
+    if (!silent) {
+        table.innerHTML = `
+            <tr>
+                <td colspan="7" class="empty">Loading surveillance activity...</td>
+            </tr>
+        `;
+    }
 
     try {
         surveillanceRecords = await getJSON('/api/violations');
@@ -1255,6 +1410,9 @@ async function loadSurveillanceActivity() {
             averageConfidence.toFixed(1) + '%';
 
         if (!surveillanceRecords.length) {
+            document.getElementById('surveillancePageInfo').textContent = 'Page 1 of 1';
+            document.getElementById('surveillancePrev').disabled = true;
+            document.getElementById('surveillanceNext').disabled = true;
             table.innerHTML = `
                 <tr>
                     <td colspan="7" class="empty">No surveillance records found.</td>
@@ -1384,7 +1542,7 @@ function filterSurveillanceActivity() {
             : '-';
 
         const evidence = record.evidenceImage
-            ? `<button onclick="openEvidencePreview('${escapeHTML(record.evidenceImage)}')" class="secondary-btn">View Evidence</button>`
+            ? `<button type="button" data-action="preview-evidence" data-evidence-url="${escapeHTML(record.evidenceImage)}" class="secondary-btn">View Evidence</button>`
             : '—';
 
         return `
@@ -1630,20 +1788,31 @@ async function deleteTestRecord(id) {
 
 let evidencePreviewObjectUrl = null;
 
-async function openEvidencePreview(imageUrl) {
+async function openEvidencePreview(mediaUrl, mediaType = 'image') {
     const modal = document.getElementById('evidenceModal');
     const image = document.getElementById('evidencePreviewImage');
+    const video = document.getElementById('evidencePreviewVideo');
+    const title = document.getElementById('evidenceModalTitle');
 
-    if (!modal || !image || !imageUrl) return;
+    if (!modal || !image || !mediaUrl) return;
+
+    image.style.display = 'none';
+    if (video) {
+        video.style.display = 'none';
+        video.pause();
+        video.src = '';
+    }
+    image.src = '';
 
     try {
-        const parsedUrl = new URL(imageUrl, window.location.origin);
+        const parsedUrl = new URL(mediaUrl, window.location.origin);
+        let finalUrl = '';
 
         if (parsedUrl.origin === window.location.origin) {
             const response = await apiFetch(parsedUrl.href);
 
             if (!response.ok) {
-                throw new Error('Unable to load evidence image.');
+                throw new Error('Unable to load evidence media.');
             }
 
             const blob = await response.blob();
@@ -1653,29 +1822,44 @@ async function openEvidencePreview(imageUrl) {
             }
 
             evidencePreviewObjectUrl = URL.createObjectURL(blob);
-            image.src = evidencePreviewObjectUrl;
+            finalUrl = evidencePreviewObjectUrl;
 
         } else if (parsedUrl.hostname === 'res.cloudinary.com') {
-            image.src = parsedUrl.href;
+            finalUrl = parsedUrl.href;
 
         } else {
-            throw new Error('Unsupported evidence image URL.');
+            throw new Error('Unsupported evidence URL.');
+        }
+
+        if (mediaType === 'video' && video) {
+            if (title) title.textContent = 'Evidence Video';
+            video.src = finalUrl;
+            video.style.display = 'block';
+        } else {
+            if (title) title.textContent = 'Evidence Image';
+            image.src = finalUrl;
+            image.style.display = 'block';
         }
 
         modal.style.display = 'flex';
 
     } catch (error) {
         console.error('Evidence preview error:', error);
-        alert('Unable to load evidence image: ' + error.message);
+        alert('Unable to load evidence: ' + error.message);
     }
 }
 
 function closeEvidencePreview() {
     const modal = document.getElementById('evidenceModal');
     const image = document.getElementById('evidencePreviewImage');
+    const video = document.getElementById('evidencePreviewVideo');
 
     modal.style.display = 'none';
     image.src = '';
+    if (video) {
+        video.pause();
+        video.src = '';
+    }
 
     if (evidencePreviewObjectUrl) {
         URL.revokeObjectURL(evidencePreviewObjectUrl);
@@ -1683,10 +1867,100 @@ function closeEvidencePreview() {
     }
 }
 
+let activeReviewViolationId = null;
+
+function openReviewModal(violationId) {
+    const violation = cachedViolations.find(v => v._id === violationId);
+    if (!violation) return;
+
+    activeReviewViolationId = violationId;
+    const summary = document.getElementById('reviewViolationSummary');
+    const select = document.getElementById('reviewStudentSelect');
+    const fineInput = document.getElementById('reviewFineInput');
+    const notesInput = document.getElementById('reviewNotesInput');
+
+    if (summary) {
+        summary.textContent = `${violation.violationId} • ${violation.location} • Suggested: ${violation.suggestedStudentId || 'None'}`;
+    }
+
+    if (select) {
+        select.innerHTML = '<option value="">-- Select Verified Student --</option>' +
+            cachedStudents.map(s =>
+                `<option value="${escapeHTML(s.studentId)}">${escapeHTML(s.studentId)} - ${escapeHTML(s.name)}</option>`
+            ).join('');
+        select.value = violation.studentId || violation.suggestedStudentId || '';
+    }
+
+    if (fineInput) {
+        fineInput.value = Number(violation.fineAmount) > 0 ? violation.fineAmount : 100;
+    }
+    if (notesInput) {
+        notesInput.value = '';
+    }
+
+    document.getElementById('reviewModal').style.display = 'flex';
+}
+
+function closeReviewModal() {
+    activeReviewViolationId = null;
+    document.getElementById('reviewModal').style.display = 'none';
+}
+
+async function submitViolationReview(decision) {
+    if (!activeReviewViolationId) return;
+    try {
+        const studentId = document.getElementById('reviewStudentSelect')?.value || '';
+        const fineAmount = Number(document.getElementById('reviewFineInput')?.value || 100);
+        const reviewNotes = document.getElementById('reviewNotesInput')?.value || '';
+
+        const response = await apiFetch(
+            `/api/violations/${encodeURIComponent(activeReviewViolationId)}/review`,
+            {
+                method: 'PATCH',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ decision, studentId, fineAmount, reviewNotes })
+            }
+        );
+        const result = await response.json();
+        if (!response.ok) {
+            throw new Error(result.message || 'Review update failed.');
+        }
+
+        closeReviewModal();
+        await Promise.all([
+            loadData(),
+            loadSurveillanceActivity(true),
+            loadNotificationLogs()
+        ]);
+    } catch (error) {
+        alert('Review failed: ' + error.message);
+    }
+}
+
+async function openAdminQrModal(violationId) {
+    try {
+        const res = await apiFetch(`/api/violations/${encodeURIComponent(violationId)}/payment-qr`);
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.message || 'Unable to generate UPI QR.');
+        document.getElementById('qrSummaryText').textContent = `Pay ₹${data.amount} to ${data.payeeName}`;
+        document.getElementById('qrCodeImage').src = data.qrDataUrl;
+        document.getElementById('qrUpiDetails').textContent = `UPI ID: ${data.upiId} | Note: ${data.note}`;
+        document.getElementById('qrModal').style.display = 'flex';
+    } catch (error) {
+        alert(error.message);
+    }
+}
+
+function closeQrModal() {
+    document.getElementById('qrModal').style.display = 'none';
+}
+
 async function markFinePaid(id) {
+  const ref = prompt('Enter UPI/Cash transaction reference (optional):', `MANUAL-${Date.now()}`);
+  if (ref === null) return;
   try {
     const response = await apiFetch(
-      `/api/violations/${id}/payment`,
+      `/api/violations/${encodeURIComponent(id)}/payment`,
       {
         method: 'PATCH',
 
@@ -1695,7 +1969,8 @@ async function markFinePaid(id) {
         },
 
         body: JSON.stringify({
-          paymentStatus: 'Paid'
+          paymentStatus: 'Paid',
+          paymentReference: ref.trim()
         })
       }
     );
@@ -1709,7 +1984,11 @@ async function markFinePaid(id) {
       );
     }
 
-    window.location.reload();
+    await Promise.all([
+      loadData(),
+      loadSurveillanceActivity(true),
+      loadNotificationLogs()
+    ]);
 
   } catch (error) {
     alert(
@@ -1722,7 +2001,7 @@ async function markFinePaid(id) {
 async function markViolationReviewed(id) {
   try {
     const response = await apiFetch(
-      `/api/violations/${id}/status`,
+      `/api/violations/${encodeURIComponent(id)}/status`,
       {
         method: 'PATCH',
 
@@ -1744,7 +2023,10 @@ async function markViolationReviewed(id) {
       );
     }
 
-    window.location.reload();
+    await Promise.all([
+      loadData(),
+      loadSurveillanceActivity(true)
+    ]);
 
   } catch (error) {
     alert(
@@ -1764,6 +2046,7 @@ function loadStudentsTable(students) {
         document.getElementById('faceStudentSelect');
 
     if (faceStudentSelect) {
+        const previousSelection = faceStudentSelect.value;
 
         faceStudentSelect.innerHTML = `
             <option value="">
@@ -1783,6 +2066,11 @@ function loadStudentsTable(students) {
 
             faceStudentSelect.appendChild(option);
         });
+
+        if (previousSelection) {
+            faceStudentSelect.value = previousSelection;
+        }
+        updateFaceEnrollmentBadge(faceStudentSelect.value);
     }
 
     if (!students.length) {
@@ -1837,15 +2125,19 @@ function loadStudentsTable(students) {
                         <td>
 
                             <button
+                                type="button"
                                 class="table-btn edit-btn"
-                                onclick="editStudent('${escapeHTML(student.studentId)}')"
+                                data-action="edit-student"
+                                data-student-id="${escapeHTML(student.studentId)}"
                             >
                                 ✏️
                             </button>
 
                             <button
+                                type="button"
                                 class="table-btn delete-btn"
-                                onclick="deleteStudent('${escapeHTML(student.studentId)}')"
+                                data-action="delete-student"
+                                data-student-id="${escapeHTML(student.studentId)}"
                             >
                                 🗑️
                             </button>
@@ -1974,7 +2266,8 @@ function escapeHTML(value) {
 /* ================= YOLO LITTER DETECTION ================= */
 
 async function detectLitterFromCamera(
-  isSuspectedEvent = false
+  isSuspectedEvent = false,
+  preCapturedBlob = null
 ) {
 
     if (litterDetectionRunning) {
@@ -2001,63 +2294,65 @@ async function detectLitterFromCamera(
             return;
         }
 
-
-        // Check identified student
-        if (!identifiedStudentId) {
-            message.textContent =
-                'Please identify the student first.';
-            message.className =
-                'form-message error';
-            return;
-        }
-
-
-        message.textContent =
-            'Capturing image and checking for litter...';
-
-        message.className =
-            'form-message';
-
-
-        // Create temporary canvas
-        const canvas =
-            document.createElement('canvas');
-
-        canvas.width = video.videoWidth || 640;
-        canvas.height = video.videoHeight || 480;
-
-
-        const ctx =
-            canvas.getContext('2d');
-
-
-        // Capture current camera frame
-        ctx.drawImage(
-            video,
-            0,
-            0,
-            canvas.width,
-            canvas.height
-        );
-
-
-        // Convert frame to image blob
-        const blob =
-            await new Promise(resolve =>
-                canvas.toBlob(
-                    resolve,
-                    'image/jpeg',
-                    0.90
-                )
-            );
-
+        let blob = preCapturedBlob;
 
         if (!blob) {
-            throw new Error(
-                'Unable to capture camera image.'
+            message.textContent =
+                'Capturing image and checking for litter...';
+
+            message.className =
+                'form-message';
+
+            // Create temporary canvas
+            const canvas =
+                document.createElement('canvas');
+
+            canvas.width = video.videoWidth || 640;
+            canvas.height = video.videoHeight || 480;
+
+            const ctx =
+                canvas.getContext('2d');
+
+            // Capture current camera frame
+            ctx.drawImage(
+                video,
+                0,
+                0,
+                canvas.width,
+                canvas.height
             );
+
+            // Convert frame to image blob
+            blob =
+                await new Promise(resolve =>
+                    canvas.toBlob(
+                        resolve,
+                        'image/jpeg',
+                        0.90
+                    )
+                );
+
+            if (!blob) {
+                throw new Error(
+                    'Unable to capture camera image.'
+                );
+            }
         }
 
+
+        // Re-identify current face in camera frame so we never lock permanently onto an earlier student
+        let currentSuggestedStudentId = null;
+        if (faceModelsLoaded) {
+            try {
+                const faceOutcome = await identifyFaceFromElement(video);
+                if (faceOutcome.status === 'matched' && faceOutcome.match) {
+                    currentSuggestedStudentId = faceOutcome.match.studentId;
+                }
+            } catch (e) {
+                console.warn('Live face re-identification skipped:', e.message);
+            }
+        }
+        identifiedStudentId = currentSuggestedStudentId;
 
         // Send image to GreenEye backend
         const formData =
@@ -2069,10 +2364,17 @@ async function detectLitterFromCamera(
             'camera-frame.jpg'
         );
 
-        formData.append(
-            'studentId',
-            identifiedStudentId
-        );
+        if (currentSuggestedStudentId) {
+            formData.append(
+                'suggestedStudentId',
+                currentSuggestedStudentId
+            );
+        }
+
+        const selectedCameraId = document.getElementById('cameraSelect')?.value;
+        if (selectedCameraId) {
+            formData.append('cameraId', selectedCameraId);
+        }
 
         if (isSuspectedEvent) {
             formData.append(
@@ -2113,17 +2415,15 @@ async function detectLitterFromCamera(
 
                 message.innerHTML =
                     `<strong>⚠️ Recent Violation</strong><br>
-                    Student: ${escapeHTML(identifiedStudentId)}
+                    Suggested Match: ${escapeHTML(identifiedStudentId || 'Unidentified')}
                     <br>
                     This incident was already recorded.`;
 
             } else {
 
                 message.innerHTML =
-                    `<strong>🚨 Litter Detected</strong><br>
-                    Student: ${escapeHTML(identifiedStudentId)}
-                    <br>
-                    Violation created successfully.`;
+                    `<strong>🚨 Suspected Littering Logged (Pending Admin Review)</strong><br>
+                    Suggested Match: ${escapeHTML(identifiedStudentId || 'Unidentified')}`;
 
             }
 
@@ -2136,6 +2436,13 @@ async function detectLitterFromCamera(
             );
 
             await loadData();
+
+        } else {
+
+            message.textContent =
+                '✅ No litter detected in captured frame.';
+            message.className =
+                'form-message';
 
         }
 
@@ -2183,20 +2490,6 @@ function startSurveillance() {
         return;
     }
 
-    if (!identifiedStudentId) {
-
-        const message =
-            document.getElementById('faceMessage');
-
-        message.textContent =
-            'Please identify the student first.';
-
-        message.className =
-            'form-message error';
-
-        return;
-    }
-
     liveCameraBaselineReady = false;
     consecutiveClearFrames = 0;
     surveillanceRunning = true;
@@ -2218,15 +2511,10 @@ function startSurveillance() {
         document.getElementById('faceMessage');
 
     message.textContent =
-        `🟢 Surveillance running for ${identifiedStudentId}`;
+        '🟢 Live surveillance running (establishing clear baseline)...';
 
     message.className =
         'form-message success';
-
-    console.log(
-        'GreenEye surveillance started for:',
-        identifiedStudentId
-    );
 
     surveillanceCycle();
 
@@ -2330,7 +2618,7 @@ async function checkLiveCameraForNewLitter() {
   message.className =
     'form-message error';
 
-  await detectLitterFromCamera(true);
+  await detectLitterFromCamera(true, blob);
 }
 
     async function surveillanceCycle() {
@@ -2339,7 +2627,7 @@ async function checkLiveCameraForNewLitter() {
             return;
         }
 
-        if (identifiedStudentId) {
+        if (faceStream) {
             try {
                 await checkLiveCameraForNewLitter();
             } catch (error) {
@@ -2399,15 +2687,262 @@ function stopSurveillance() {
     );
 }
 
-loadData();
-loadFaceModels();
-loadTestRecords();
-loadSurveillanceActivity();
+async function loadCameras() {
+    try {
+        const cameras = await getJSON('/api/cameras');
+        const select = document.getElementById('cameraSelect');
+        if (!select) return;
+        const prev = select.value;
+        select.innerHTML = '<option value="">Default / Unregistered Camera</option>' +
+            cameras.map(c =>
+                `<option value="${escapeHTML(c.cameraId)}">${escapeHTML(c.cameraId)} - ${escapeHTML(c.name)} (${escapeHTML(c.location)})</option>`
+            ).join('');
+        if (prev) select.value = prev;
+    } catch (error) {
+        console.error('Camera load error:', error);
+    }
+}
 
-// AUTO REFRESH SURVEILLANCE EVERY 10 SECONDS
-setInterval(() => {
+async function addCamera() {
+    const cameraId = document.getElementById('cameraIdInput')?.value.trim();
+    const name = document.getElementById('cameraNameInput')?.value.trim();
+    const location = document.getElementById('cameraLocationInput')?.value.trim();
+    const msg = document.getElementById('cameraFormMessage');
+
+    if (!cameraId || !name || !location) {
+        msg.textContent = 'Camera ID, name, and location are required.';
+        msg.className = 'form-message error';
+        return;
+    }
+
+    try {
+        const res = await apiFetch('/api/cameras', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ cameraId, name, location })
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.message || 'Unable to add camera.');
+        msg.textContent = `✓ Camera ${data.cameraId} registered.`;
+        msg.className = 'form-message success';
+        document.getElementById('cameraIdInput').value = '';
+        document.getElementById('cameraNameInput').value = '';
+        document.getElementById('cameraLocationInput').value = '';
+        await loadCameras();
+    } catch (error) {
+        msg.textContent = error.message;
+        msg.className = 'form-message error';
+    }
+}
+
+async function loadAppeals() {
+    const table = document.getElementById('appealsTable');
+    if (!table) return;
+    try {
+        const appeals = await getJSON('/api/appeals');
+        if (!appeals.length) {
+            table.innerHTML = '<tr><td colspan="8" class="empty">No student appeals submitted yet.</td></tr>';
+            return;
+        }
+        table.innerHTML = appeals.map(a => {
+            const v = a.violation;
+            const evBtns = [];
+            if (v?.evidenceImage) {
+                evBtns.push(`<button type="button" class="secondary-btn" data-action="preview-evidence" data-evidence-url="${escapeHTML(v.evidenceImage)}" data-media-type="image">🖼</button>`);
+            }
+            if (v?.evidenceVideo) {
+                evBtns.push(`<button type="button" class="secondary-btn" data-action="preview-evidence" data-evidence-url="${escapeHTML(v.evidenceVideo)}" data-media-type="video">🎬</button>`);
+            }
+            const isOpen = ['Pending', 'Under Review'].includes(a.status);
+            const actionBtns = isOpen
+                ? `
+                    <button type="button" class="secondary-btn" data-action="appeal-review" data-id="${escapeHTML(a._id)}">Under Review</button>
+                    <button type="button" class="primary-btn" data-action="appeal-approve" data-id="${escapeHTML(a._id)}">Approve</button>
+                    <button type="button" class="delete-btn table-btn" data-action="appeal-reject" data-id="${escapeHTML(a._id)}">Reject</button>
+                  `
+                : 'Closed';
+
+            return `
+                <tr>
+                    <td>${escapeHTML(a.appealId)}</td>
+                    <td>${escapeHTML(a.violationId)}</td>
+                    <td>${escapeHTML(a.studentId)}<br><small>${escapeHTML(a.studentName || '')}</small></td>
+                    <td>${escapeHTML(a.reason)}</td>
+                    <td>${evBtns.length ? evBtns.join(' ') : '—'}</td>
+                    <td>${escapeHTML(a.status)}</td>
+                    <td>${escapeHTML(a.adminDecision || '-')}</td>
+                    <td>${actionBtns}</td>
+                </tr>
+            `;
+        }).join('');
+    } catch (error) {
+        console.error('Appeals load error:', error);
+        table.innerHTML = '<tr><td colspan="8" class="empty">Unable to load appeals.</td></tr>';
+    }
+}
+
+async function handleAppealDecision(appealId, status) {
+    let adminDecision = '';
+    if (status === 'Approved' || status === 'Rejected') {
+        adminDecision = prompt(`Enter administrative decision note for ${status} appeal:`);
+        if (adminDecision === null) return;
+        if (!adminDecision.trim()) {
+            alert('Administrative decision note is required.');
+            return;
+        }
+    }
+    try {
+        const res = await apiFetch(`/api/appeals/${encodeURIComponent(appealId)}/decision`, {
+            method: 'PATCH',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ status, adminDecision: adminDecision.trim() })
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.message || 'Appeal decision update failed.');
+        await Promise.all([loadAppeals(), loadData(), loadNotificationLogs()]);
+    } catch (error) {
+        alert(error.message);
+    }
+}
+
+async function loadNotificationLogs() {
+    const table = document.getElementById('notificationsTable');
+    if (!table) return;
+    try {
+        const logs = await getJSON('/api/notifications');
+        if (!logs.length) {
+            table.innerHTML = '<tr><td colspan="7" class="empty">No email notification events recorded yet.</td></tr>';
+            return;
+        }
+        table.innerHTML = logs.map(l => `
+            <tr>
+                <td>${escapeHTML(l.eventType)}</td>
+                <td>${escapeHTML(l.recipientEmail)} (${escapeHTML(l.recipientRole)})</td>
+                <td>${escapeHTML(l.relatedId || '-')}</td>
+                <td>${escapeHTML(l.subject)}</td>
+                <td>${escapeHTML(l.status)}</td>
+                <td>${escapeHTML(l.errorMessage || l.messageId || 'OK')}</td>
+                <td>${escapeHTML(l.createdAt ? new Date(l.createdAt).toLocaleString() : '-')}</td>
+            </tr>
+        `).join('');
+    } catch (error) {
+        console.error('Notification logs error:', error);
+        table.innerHTML = '<tr><td colspan="7" class="empty">Unable to load notification logs.</td></tr>';
+    }
+}
+
+if (!localStorage.getItem('greeneyeToken')) {
+    window.location.replace('/login.html');
+} else if (localStorage.getItem('greeneyeRole') === 'student') {
+    window.location.replace('/student.html');
+} else {
+    loadData();
+    loadFaceModels();
+    loadCameras();
+    loadTestRecords();
     loadSurveillanceActivity();
-}, 10000);
+    loadAppeals();
+    loadNotificationLogs();
+
+    // AUTO REFRESH SURVEILLANCE EVERY 10 SECONDS
+    setInterval(() => {
+        loadSurveillanceActivity(true);
+    }, 10000);
+}
+
+document
+  .getElementById('faceStudentSelect')
+  ?.addEventListener('change', event => {
+      updateFaceEnrollmentBadge(event.target.value);
+  });
+
+document
+  .getElementById('violationTable')
+  ?.addEventListener('click', event => {
+      const btn = event.target.closest('button[data-action]');
+      if (!btn) return;
+      const { action, id, evidenceUrl, mediaType } = btn.dataset;
+      if (action === 'mark-paid' && id) {
+          markFinePaid(id);
+      } else if (action === 'open-review' && id) {
+          openReviewModal(id);
+      } else if (action === 'show-qr' && id) {
+          openAdminQrModal(id);
+      } else if (action === 'mark-reviewed' && id) {
+          markViolationReviewed(id);
+      } else if (action === 'preview-evidence' && evidenceUrl) {
+          openEvidencePreview(evidenceUrl, mediaType || 'image');
+      }
+  });
+
+document
+  .getElementById('appealsTable')
+  ?.addEventListener('click', event => {
+      const btn = event.target.closest('button[data-action]');
+      if (!btn) return;
+      const { action, id, evidenceUrl, mediaType } = btn.dataset;
+      if (action === 'appeal-review' && id) {
+          handleAppealDecision(id, 'Under Review');
+      } else if (action === 'appeal-approve' && id) {
+          handleAppealDecision(id, 'Approved');
+      } else if (action === 'appeal-reject' && id) {
+          handleAppealDecision(id, 'Rejected');
+      } else if (action === 'preview-evidence' && evidenceUrl) {
+          openEvidencePreview(evidenceUrl, mediaType || 'image');
+      }
+  });
+
+document
+  .getElementById('confirmViolationBtn')
+  ?.addEventListener('click', () => submitViolationReview('Confirmed Violation'));
+
+document
+  .getElementById('rejectViolationBtn')
+  ?.addEventListener('click', () => submitViolationReview('Rejected Violation'));
+
+document
+  .getElementById('enrollPhotoBtn')
+  ?.addEventListener('click', enrollFaceFromPhotos);
+
+document
+  .getElementById('addCameraBtn')
+  ?.addEventListener('click', addCamera);
+
+document
+  .getElementById('testRecordsTable')
+  ?.addEventListener('click', event => {
+      const btn = event.target.closest('button[data-action]');
+      if (!btn) return;
+      const { action, id, evidenceUrl } = btn.dataset;
+      if (action === 'delete-test-record' && id) {
+          deleteTestRecord(id);
+      } else if (action === 'preview-evidence' && evidenceUrl) {
+          openEvidencePreview(evidenceUrl);
+      }
+  });
+
+document
+  .getElementById('surveillanceTable')
+  ?.addEventListener('click', event => {
+      const btn = event.target.closest('button[data-action]');
+      if (!btn) return;
+      if (btn.dataset.action === 'preview-evidence' && btn.dataset.evidenceUrl) {
+          openEvidencePreview(btn.dataset.evidenceUrl);
+      }
+  });
+
+document
+  .getElementById('studentTable')
+  ?.addEventListener('click', event => {
+      const btn = event.target.closest('button[data-action]');
+      if (!btn) return;
+      const { action, studentId } = btn.dataset;
+      if (action === 'edit-student' && studentId) {
+          editStudent(studentId);
+      } else if (action === 'delete-student' && studentId) {
+          deleteStudent(studentId);
+      }
+  });
 
 document
   .getElementById('analyzeVideoBtn')
@@ -2650,6 +3185,7 @@ const logoutBtn = document.getElementById('logoutBtn');
 if (logoutBtn) {
     logoutBtn.addEventListener('click', () => {
         localStorage.removeItem('greeneyeToken');
+        localStorage.removeItem('greeneyeRole');
 
         window.location.replace('/login.html');
     });

@@ -19,6 +19,8 @@
     "mongodb": "^7.5.0",
     "mongoose": "latest",
     "morgan": "latest",
-    "multer": "^2.2.0"
+    "multer": "^2.2.0",
+    "nodemailer": "^10.6.5",
+    "qrcode": "^1.5.4"
   }
 }

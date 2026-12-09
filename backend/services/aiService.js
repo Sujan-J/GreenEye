@@ -21,7 +21,8 @@ export async function detectLitterVideo(videoPath) {
       {
         headers: form.getHeaders(),
         maxContentLength: Infinity,
-        maxBodyLength: Infinity
+        maxBodyLength: Infinity,
+        timeout: 180000
       }
     );
 
@@ -59,7 +60,8 @@ export async function detectLitter(imagePath) {
       {
         headers: form.getHeaders(),
         maxContentLength: Infinity,
-        maxBodyLength: Infinity
+        maxBodyLength: Infinity,
+        timeout: 30000
       }
     );
 

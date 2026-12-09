@@ -517,15 +517,6 @@ footer {
     background: #f8d3d3;
 }
 
-.edit-btn {
-    background: #e8f5e9;
-    color: #17603f;
-}
-
-.edit-btn:hover {
-    background: #d1e7d2;
-}
-
 .face-status {
     display: inline-block;
     padding: 6px 10px;
@@ -548,7 +539,8 @@ footer {
     padding: 0 4px;
 }
 
-#themeToggle {
+#themeToggle,
+#logoutBtn {
     width: 100%;
     border: 1px solid #3d7059;
     background: transparent;
@@ -560,7 +552,8 @@ footer {
     transition: 0.2s ease;
 }
 
-#themeToggle:hover {
+#themeToggle:hover,
+#logoutBtn:hover {
     background: #1f6246;
     color: #fff;
 }
@@ -593,14 +586,43 @@ body.dark-theme td {
     border-color: #2b3a32;
 }
 
-body.dark-theme .form input {
-    background: #111914;
+body.dark-theme .form-container,
+body.dark-theme .face-enrollment {
+    background: #141d18;
+    border-color: #2b3a32;
+}
+
+body.dark-theme .form-group label {
+    color: #c8d6cd;
+}
+
+body.dark-theme .form-group input,
+body.dark-theme .form-group select,
+body.dark-theme .filter-input,
+body.dark-theme .filter-select,
+body.dark-theme .face-controls select {
+    background: #101714;
     color: #e8f1eb;
     border-color: #3a4b41;
 }
 
-body.dark-theme .form input::placeholder {
+body.dark-theme .form-group input::placeholder,
+body.dark-theme .filter-input::placeholder {
     color: #829188;
+}
+
+body.dark-theme .secondary-btn {
+    background: #21382c;
+    color: #dff4e8;
+}
+
+body.dark-theme .secondary-btn:hover {
+    background: #2b4a3a;
+}
+
+body.dark-theme .filter-btn.active {
+    background: #1f6246;
+    color: #ffffff;
 }
 
 body.dark-theme .badge {
@@ -610,6 +632,17 @@ body.dark-theme .badge {
 
 body.dark-theme table {
     color: #e8f1eb;
+}
+
+body.dark-theme .analytics-card {
+    background: #18221d;
+    border-color: #2b3a32;
+}
+
+body.dark-theme .evidence-modal-card {
+    background: #18221d;
+    color: #e8f1eb;
+    border: 1px solid #2b3a32;
 }
 
 /* ================= EVIDENCE IMAGES ================= */
@@ -661,6 +694,111 @@ body.dark-theme .evidence-error {
     color: #ff8a80;
 }
 
+/* ===== PANEL ACTIONS, FILTERS & MODAL ===== */
+
+.panel-actions {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+}
+
+.filter-btn-group {
+    display: inline-flex;
+    gap: 6px;
+}
+
+.filter-btn.active {
+    background: #17603f;
+    color: #ffffff;
+}
+
+.surveillance-filters {
+    display: flex;
+    gap: 10px;
+    flex-wrap: wrap;
+    margin: 15px 0;
+}
+
+.filter-input,
+.filter-select {
+    padding: 10px;
+    border: 1px solid #ccd8d0;
+    border-radius: 8px;
+    background: #ffffff;
+    color: #17231d;
+    outline: none;
+    font-size: 14px;
+}
+
+.filter-search {
+    width: 280px;
+}
+
+.video-upload-panel {
+    margin: 24px 0;
+}
+
+.video-upload-controls {
+    display: flex;
+    gap: 10px;
+    flex-wrap: wrap;
+    align-items: center;
+}
+
+.evidence-modal-card {
+    background: #ffffff;
+    color: #17231d;
+    padding: 20px;
+    border-radius: 12px;
+    max-width: 800px;
+    width: 100%;
+    text-align: center;
+    position: relative;
+}
+
+.modal-backdrop {
+    display: none;
+    position: fixed;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.85);
+    z-index: 9999;
+    justify-content: center;
+    align-items: center;
+    padding: 20px;
+}
+
+.modal-close-btn {
+    position: absolute;
+    top: 10px;
+    right: 10px;
+    border: none;
+    background: #dc3545;
+    color: white;
+    padding: 7px 12px;
+    border-radius: 5px;
+    cursor: pointer;
+}
+
+.consent-label {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 13px;
+    margin: 6px 0;
+    cursor: pointer;
+}
+
+.disclaimer-note {
+    font-size: 12px;
+    color: #68766e;
+    margin-top: 6px;
+}
+
+body.dark-theme .disclaimer-note {
+    color: #a9b8af;
+}
+
 /* ===== GREENEYE ANALYTICS CHART LAYOUT ===== */
 
 .analytics-grid {
@@ -675,9 +813,10 @@ body.dark-theme .evidence-error {
     min-width: 0;
     height: 320px;
     padding: 18px;
-    border: 1px solid #2d4038;
+    border: 1px solid #e2e9e4;
     border-radius: 12px;
-    background: #17251f;
+    background: #ffffff;
+    box-shadow: 0 4px 14px #173d2a0b;
 }
 
 .analytics-card h3 {

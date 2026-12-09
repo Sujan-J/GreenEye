@@ -4,7 +4,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>GreenEye | Admin Login</title>
+  <title>GreenEye | Login</title>
 
   <style>
     * {
@@ -86,15 +86,16 @@
 <body>
   <div class="login-card">
     <h1>GreenEye</h1>
-    <p>Administrator Login</p>
+    <p>Admin &amp; Student Login</p>
 
     <form id="loginForm">
-      <label for="email">Admin Email</label>
+      <label for="email">Admin Email or Student ID / Email</label>
       <input
-        type="email"
+        type="text"
         id="email"
         required
         autocomplete="username"
+        placeholder="admin@example.com or 3XX00CS123"
       >
 
       <label for="password">Password</label>
@@ -112,7 +113,8 @@
 
   <script>
     if (localStorage.getItem('greeneyeToken')) {
-      window.location.replace('/');
+      const savedRole = localStorage.getItem('greeneyeRole');
+      window.location.replace(savedRole === 'student' ? '/student.html' : '/');
     }
 
     document.getElementById('loginForm').addEventListener('submit', async (event) => {
@@ -131,7 +133,7 @@
             'Content-Type': 'application/json'
           },
           body: JSON.stringify({
-            email: document.getElementById('email').value,
+            identifier: document.getElementById('email').value,
             password: document.getElementById('password').value
           })
         });
@@ -142,8 +144,10 @@
           throw new Error(data.message || 'Login failed.');
         }
 
+        const role = data.user?.role || data.admin?.role || 'admin';
         localStorage.setItem('greeneyeToken', data.token);
-        window.location.replace('/');
+        localStorage.setItem('greeneyeRole', role);
+        window.location.replace(role === 'student' ? '/student.html' : '/');
 
       } catch (error) {
         message.textContent = error.message;

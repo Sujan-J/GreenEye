@@ -10,7 +10,25 @@ const violationSchema = new mongoose.Schema({
 
   studentId: {
     type: String,
+    default: null,
+    index: true
+  },
+
+  suggestedStudentId: {
+    type: String,
     default: null
+  },
+
+  studentAssociationStatus: {
+    type: String,
+    enum: ['Unidentified', 'Suggested (Face Match)', 'Verified by Admin', 'Rejected'],
+    default: 'Unidentified'
+  },
+
+  cameraId: {
+    type: String,
+    default: null,
+    index: true
   },
 
   type: {
@@ -28,9 +46,44 @@ const violationSchema = new mongoose.Schema({
     default: 0
   },
 
+  eventTimestampSeconds: {
+    type: Number,
+    default: null
+  },
+
+  personDetected: {
+    type: Boolean,
+    default: false
+  },
+
+  personCount: {
+    type: Number,
+    default: 0
+  },
+
+  associationEvidence: {
+    type: String,
+    default: ''
+  },
+
   evidenceImage: {
     type: String,
     default: ''
+  },
+
+  evidenceImagePublicId: {
+    type: String,
+    default: null
+  },
+
+  evidenceVideo: {
+    type: String,
+    default: ''
+  },
+
+  evidenceVideoPublicId: {
+    type: String,
+    default: null
   },
 
   // Distinguish test records from real records
@@ -47,13 +100,29 @@ const violationSchema = new mongoose.Schema({
 
   status: {
     type: String,
-    enum: ['Pending Review', 'Reviewed', 'Approved', 'Rejected', 'Paid'],
-    default: 'Pending Review'
+    enum: [
+      'Suspected Littering',
+      'Pending Admin Review',
+      'Confirmed Violation',
+      'Rejected Violation',
+      'Pending Review',
+      'Reviewed',
+      'Approved',
+      'Rejected',
+      'Paid'
+    ],
+    default: 'Pending Admin Review',
+    index: true
+  },
+
+  fineGenerated: {
+    type: Boolean,
+    default: false
   },
 
   fineAmount: {
     type: Number,
-    default: 100,
+    default: 0,
     min: 0
   },
 
@@ -66,6 +135,43 @@ const violationSchema = new mongoose.Schema({
   paidAt: {
     type: Date,
     default: null
+  },
+
+  paymentReference: {
+    type: String,
+    default: ''
+  },
+
+  paymentVerifiedBy: {
+    type: String,
+    default: null
+  },
+
+  reviewedBy: {
+    type: String,
+    default: null
+  },
+
+  reviewedAt: {
+    type: Date,
+    default: null
+  },
+
+  reviewNotes: {
+    type: String,
+    default: ''
+  },
+
+  studentDecision: {
+    type: String,
+    enum: ['Pending', 'Accepted', 'Appealed'],
+    default: 'Pending'
+  },
+
+  mediaHash: {
+    type: String,
+    default: null,
+    index: true
   }
 
 }, {

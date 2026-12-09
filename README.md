@@ -1,79 +1,38 @@
 # 🌱 GreenEye – AI Anti-Littering Surveillance System
 
-An AI-powered campus surveillance project designed to detect littering activities, capture evidence and manage violations through a web-based dashboard.
+An AI-powered campus surveillance system that detects littering incidents, captures annotated image and video evidence, supports consent-based face recognition assistance, and manages admin verification, UPI QR fine payments, student appeals, and email notifications.
 
-## 📌 Overview
+## ✨ Implemented Features
 
-GreenEye aims to promote a cleaner campus environment by using Artificial Intelligence and computer vision to identify littering activities.
-
-The system is designed to detect violations, store evidence images, identify registered students and manage penalty records.
-
-## ✨ Key Features
-
-- 🤖 AI-based littering detection
-- 📸 Evidence image capture and storage
-- 👤 Student identification using face recognition
-- 📋 Violation management dashboard
-- 💰 Fine management and payment status tracking
-- 📊 Violation monitoring and review
+- 🤖 **YOLO26 Litter & Person Detection** (`ai-service/models/greeneye_litter.pt` + `yolo26n.pt` person detection)
+- 🎬 **Video Event Baseline Detection** (distinguishes newly appearing litter from pre-existing stationary litter, annotates bounding boxes, and archives video + image evidence on Cloudinary)
+- 📸 **Live Camera Surveillance** (baseline check, single-blob reuse, dynamic face re-identification, SHA-256 & 30s cooldown deduplication)
+- 👤 **Consent-Based Face Enrollment** (live webcam capture and multi-photo upload with `face-api.js`, ambiguity-margin rejection, and admin verification requirement)
+- ⚖️ **Admin Review & Student Appeals** (`Pending Admin Review` -> `Confirmed Violation` / `Rejected Violation`, student portal to accept or appeal with reason)
+- 💰 **Fine & Manual UPI QR Payment Tracking** (fines generated only after admin approval; UPI QR generation and manual transaction reference tracking)
+- ✉️ **Nodemailer Notifications & Audit Logs** (approval, fine, appeal submission, appeal decision, and payment confirmation)
 
 ## 🛠️ Technologies Used
 
 | Component | Technology |
 |---|---|
-| Frontend | HTML, CSS, JavaScript |
-| Backend | Node.js, Express.js |
-| Database | MongoDB |
-| AI Detection | YOLO |
-| Face Recognition | Face Recognition Models |
-| Development Tools | VS Code, Git, GitHub |
+| Frontend | HTML, CSS, JavaScript, Chart.js, `face-api.js` |
+| Backend | Node.js, Express.js, JWT, `bcryptjs`, `multer`, `nodemailer`, `qrcode` |
+| Database | MongoDB, Mongoose |
+| Evidence Storage | Cloudinary (annotated JPEG + video evidence) |
+| AI Service | Python, FastAPI, Uvicorn, Ultralytics YOLO26, OpenCV |
 
-## 🏗️ Project Structure
+## 🚀 Startup Commands
 
-```text
-GreenEye/
-│
-├── ai-service/
-├── backend/
-├── frontend/
-├── .gitignore
-├── README.md
-└── package.json
+### 1. AI Service (Terminal 1)
+```powershell
+ai-service\venv\Scripts\uvicorn.exe api:app --app-dir ai-service --host 127.0.0.1 --port 8000
 ```
 
-## ⚙️ How It Works
+### 2. Backend & Frontend Server (Terminal 2)
+```powershell
+cd backend
+npm start
+```
 
-1. Camera footage is processed by the AI detection service.
-2. The system identifies potential littering activities.
-3. Evidence images are stored for review.
-4. Student identification is performed using face recognition.
-5. Violations are managed through the dashboard.
-6. Fine records and payment statuses are maintained.
-
-## 📊 Violation Management
-
-The planned system supports these statuses:
-
-- Pending Review
-- Approved
-- Rejected
-- Paid
-
-## 🎯 Project Objective
-
-To encourage responsible waste disposal and maintain a cleaner campus through AI-powered monitoring and digital violation management.
-
-## 👨‍💻 Developer
-
-**J Sujan**
-
-Computer Science Engineering Student | 2027
-
-- GitHub: https://github.com/Sujan-J
-- LinkedIn: https://www.linkedin.com/in/j-sujan-67ab232bb
-
----
-
-⭐ If you find this project interesting, consider giving the repository a star.
-
-*GreenEye – Building a cleaner campus through intelligent technology.*
+Open `http://localhost:5000` in your browser. See [DOCUMENTATION.md](file:///c:/Users/jsuja/OneDrive/Desktop/GreenEye/DOCUMENTATION.md) for architecture, dataset, experimental metrics, and limitations.
