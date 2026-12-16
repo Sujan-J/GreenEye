@@ -1,7 +1,10 @@
+let activeQrViolationId = null;
+let activeAppealViolationId = null;
+
 function getBadgeClass(status) {
-  if (['Confirmed Violation', 'Approved', 'Paid'].includes(status)) return 'badge-confirmed';
+  if (['Confirmed Violation', 'Approved', 'Paid', 'Verified'].includes(status)) return 'badge-confirmed';
   if (['Rejected Violation', 'Rejected', 'Unpaid'].includes(status)) return 'badge-rejected';
-  if (['Pending', 'Under Review'].includes(status)) return 'badge-pending';
+  if (['Pending', 'Under Review', 'Submitted'].includes(status)) return 'badge-pending';
   return 'badge-neutral';
 }
 
@@ -95,15 +98,22 @@ async function loadStudentPortal() {
           : '';
 
         const appealBtn = canRespond
-          ? `<button type="button" class="delete-btn table-btn" data-action="submit-appeal" data-id="${escapeHTML(v._id)}">⚖️ Appeal</button>`
+          ? `<button type="button" class="delete-btn table-btn" data-action="submit-appeal" data-id="${escapeHTML(v._id)}" data-vid="${escapeHTML(v.violationId)}">⚖️ Appeal</button>`
           : '';
+
+        let claimBadge = '';
+        if (v.paymentStatus !== 'Paid' && v.paymentClaimStatus === 'Submitted') {
+          claimBadge = `<br><span class="status-badge badge-pending">UTR Submitted: ${escapeHTML(v.paymentClaimReference)}</span>`;
+        } else if (v.paymentStatus !== 'Paid' && v.paymentClaimStatus === 'Rejected') {
+          claimBadge = `<br><span class="status-badge badge-rejected">UTR Claim Rejected</span>`;
+        }
 
         return `
           <tr>
             <td>${escapeHTML(v.violationId)}</td>
             <td>${escapeHTML(v.cameraId ? `${v.cameraId} (${v.location})` : v.location)}</td>
             <td>₹${Number(v.fineAmount || 0)}</td>
-            <td><span class="status-badge ${getBadgeClass(v.paymentStatus || 'Unpaid')}">${escapeHTML(v.paymentStatus || 'Unpaid')}</span>${v.paymentReference ? `<br><small>${escapeHTML(v.paymentReference)}</small>` : ''}</td>
+            <td><span class="status-badge ${getBadgeClass(v.paymentStatus || 'Unpaid')}">${escapeHTML(v.paymentStatus || 'Unpaid')}</span>${v.paymentReference ? `<br><small>${escapeHTML(v.paymentReference)}</small>` : ''}${claimBadge}</td>
             <td>${evidenceBtns.length ? evidenceBtns.join(' ') : '—'}</td>
             <td><span class="status-badge ${getBadgeClass(v.status)}">${escapeHTML(v.status)}</span> <small>(${escapeHTML(v.studentDecision || 'Pending')})</small></td>
             <td>${qrBtn} ${acceptBtn} ${appealBtn}</td>
@@ -120,7 +130,7 @@ async function loadStudentPortal() {
         <tr>
           <td>${escapeHTML(a.appealId)}</td>
           <td>${escapeHTML(a.violationId)}</td>
-          <td>${escapeHTML(a.reason)}</td>
+          <td>${escapeHTML(a.reason)}${a.evidenceNote ? `<br><small>Note: ${escapeHTML(a.evidenceNote)}</small>` : ''}</td>
           <td><span class="status-badge ${getBadgeClass(a.status)}">${escapeHTML(a.status)}</span></td>
           <td>${escapeHTML(a.adminDecision || 'Awaiting review')}</td>
           <td>${escapeHTML(a.createdAt ? new Date(a.createdAt).toLocaleString() : '-')}</td>
@@ -168,6 +178,17 @@ function closeEvidenceModal() {
 
 async function openQrModal(violationObjectId) {
   try {
+    activeQrViolationId = violationObjectId;
+    const msg = document.getElementById('paymentClaimMsg');
+    if (msg) {
+      msg.textContent = '';
+      msg.className = 'form-message';
+    }
+    const refInput = document.getElementById('paymentClaimInput');
+    const noteInput = document.getElementById('paymentClaimNote');
+    if (refInput) refInput.value = '';
+    if (noteInput) noteInput.value = '';
+
     const res = await apiFetch(`/api/student/violations/${encodeURIComponent(violationObjectId)}/payment-qr`);
     const data = await res.json();
     if (!res.ok) throw new Error(data.message || 'Unable to generate UPI QR.');
@@ -181,7 +202,141 @@ async function openQrModal(violationObjectId) {
 }
 
 function closeQrModal() {
+  activeQrViolationId = null;
   document.getElementById('qrModal').style.display = 'none';
+}
+
+async function submitPaymentClaim() {
+  if (!activeQrViolationId) return;
+  const refInput = document.getElementById('paymentClaimInput');
+  const noteInput = document.getElementById('paymentClaimNote');
+  const msg = document.getElementById('paymentClaimMsg');
+  const btn = document.getElementById('submitPaymentClaimBtn');
+
+  const paymentReference = (refInput?.value || '').trim();
+  const note = (noteInput?.value || '').trim();
+
+  if (paymentReference.length < 6) {
+    msg.textContent = 'Enter a valid UPI UTR/reference (at least 6 characters).';
+    msg.className = 'form-message error';
+    return;
+  }
+
+  btn.disabled = true;
+  try {
+    const res = await apiFetch(`/api/student/violations/${encodeURIComponent(activeQrViolationId)}/payment-claim`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ paymentReference, note })
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.message || 'Failed to submit payment reference.');
+    msg.textContent = '✅ Payment reference submitted for admin verification.';
+    msg.className = 'form-message success';
+    await loadStudentPortal();
+  } catch (error) {
+    msg.textContent = error.message;
+    msg.className = 'form-message error';
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+function openAppealModal(violationObjectId, violationLabel) {
+  activeAppealViolationId = violationObjectId;
+  document.getElementById('appealViolationLabel').textContent = `Violation: ${violationLabel || violationObjectId}`;
+  document.getElementById('appealReasonInput').value = '';
+  document.getElementById('appealEvidenceNoteInput').value = '';
+  const msg = document.getElementById('appealModalMsg');
+  msg.textContent = '';
+  msg.className = 'form-message';
+  document.getElementById('appealModal').style.display = 'flex';
+}
+
+function closeAppealModal() {
+  activeAppealViolationId = null;
+  document.getElementById('appealModal').style.display = 'none';
+}
+
+async function submitAppealFromModal() {
+  if (!activeAppealViolationId) return;
+  const reason = (document.getElementById('appealReasonInput')?.value || '').trim();
+  const evidenceNote = (document.getElementById('appealEvidenceNoteInput')?.value || '').trim();
+  const msg = document.getElementById('appealModalMsg');
+  const btn = document.getElementById('submitAppealBtn');
+
+  if (reason.length < 5) {
+    msg.textContent = 'Please provide at least 5 characters explaining your appeal.';
+    msg.className = 'form-message error';
+    return;
+  }
+
+  btn.disabled = true;
+  try {
+    const res = await apiFetch('/api/student/appeals', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        violationObjectId: activeAppealViolationId,
+        reason,
+        evidenceNote
+      })
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.message || 'Failed to submit appeal.');
+    closeAppealModal();
+    await loadStudentPortal();
+  } catch (error) {
+    msg.textContent = error.message;
+    msg.className = 'form-message error';
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+function openPasswordModal() {
+  document.getElementById('currentPasswordInput').value = '';
+  document.getElementById('newPasswordInput').value = '';
+  const msg = document.getElementById('passwordModalMsg');
+  msg.textContent = '';
+  msg.className = 'form-message';
+  document.getElementById('passwordModal').style.display = 'flex';
+}
+
+function closePasswordModal() {
+  document.getElementById('passwordModal').style.display = 'none';
+}
+
+async function saveStudentPassword() {
+  const currentPassword = document.getElementById('currentPasswordInput')?.value || '';
+  const newPassword = document.getElementById('newPasswordInput')?.value || '';
+  const msg = document.getElementById('passwordModalMsg');
+  const btn = document.getElementById('savePasswordBtn');
+
+  if (!currentPassword || newPassword.trim().length < 6) {
+    msg.textContent = 'Current password and new password (min 6 chars) are required.';
+    msg.className = 'form-message error';
+    return;
+  }
+
+  btn.disabled = true;
+  try {
+    const res = await apiFetch('/api/student/change-password', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ currentPassword, newPassword: newPassword.trim() })
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.message || 'Failed to update password.');
+    msg.textContent = '✅ Password updated successfully.';
+    msg.className = 'form-message success';
+    setTimeout(closePasswordModal, 900);
+  } catch (error) {
+    msg.textContent = error.message;
+    msg.className = 'form-message error';
+  } finally {
+    btn.disabled = false;
+  }
 }
 
 async function acceptFine(violationObjectId) {
@@ -197,27 +352,6 @@ async function acceptFine(violationObjectId) {
   await loadStudentPortal();
 }
 
-async function submitAppeal(violationObjectId) {
-  const reason = prompt('Enter mandatory appeal reason explaining why you are rejecting this fine:');
-  if (reason === null) return;
-  if (reason.trim().length < 5) {
-    alert('Please provide at least 5 characters explaining your appeal.');
-    return;
-  }
-  const res = await apiFetch('/api/student/appeals', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ violationObjectId, reason: reason.trim() })
-  });
-  const data = await res.json();
-  if (!res.ok) {
-    alert(data.message || 'Failed to submit appeal.');
-    return;
-  }
-  alert(`Appeal ${data.appeal.appealId} submitted.`);
-  await loadStudentPortal();
-}
-
 if (!localStorage.getItem('greeneyeToken') || localStorage.getItem('greeneyeRole') !== 'student') {
   window.location.replace('/login.html');
 } else {
@@ -230,6 +364,11 @@ if (!localStorage.getItem('greeneyeToken') || localStorage.getItem('greeneyeRole
     applyTheme(next);
   });
 
+  document.getElementById('changePasswordBtn')?.addEventListener('click', openPasswordModal);
+  document.getElementById('savePasswordBtn')?.addEventListener('click', saveStudentPassword);
+  document.getElementById('submitPaymentClaimBtn')?.addEventListener('click', submitPaymentClaim);
+  document.getElementById('submitAppealBtn')?.addEventListener('click', submitAppealFromModal);
+
   document.getElementById('logoutBtn')?.addEventListener('click', () => {
     localStorage.removeItem('greeneyeToken');
     localStorage.removeItem('greeneyeRole');
@@ -239,11 +378,11 @@ if (!localStorage.getItem('greeneyeToken') || localStorage.getItem('greeneyeRole
   document.getElementById('studentViolationsTable')?.addEventListener('click', event => {
     const btn = event.target.closest('button[data-action]');
     if (!btn) return;
-    const { action, id, url } = btn.dataset;
+    const { action, id, url, vid } = btn.dataset;
     if (action === 'preview-img' && url) openEvidenceModal('image', url);
     else if (action === 'preview-vid' && url) openEvidenceModal('video', url);
     else if (action === 'show-qr' && id) openQrModal(id);
     else if (action === 'accept-fine' && id) acceptFine(id);
-    else if (action === 'submit-appeal' && id) submitAppeal(id);
+    else if (action === 'submit-appeal' && id) openAppealModal(id, vid);
   });
 }

@@ -52,11 +52,12 @@ GreenEye is a three-tier web application combining browser-side biometric recogn
 ## 4. Detection & Littering Event Methodology
 
 1. **Image Detection (`POST /detect`)**: Runs `greeneye_litter.pt` at `conf=0.40`, `imgsz=416` and unlinks temporary image files immediately in `finally`.
-2. **Video Littering Event Logic (`POST /detect-video`)**:
-   * Uniformly samples up to `12` frames across the video (`conf=0.25`, `imgsz=416`).
+2. **Video Littering Event Logic (`POST /detect-video` & `POST /jobs/detect-video`)**:
+   * Uses adaptive time-based sampling (`VIDEO_SAMPLE_FPS=1.5`, capped at `VIDEO_MAX_SAMPLES=36`) at `conf=0.25`, `imgsz=416`.
    * **Clear-Baseline Gate**: Requires at least one early sampled frame with `0` litter detections (`saw_clear_baseline`) before litter appears (`new_litter_event`). Pre-existing stationary litter visible from frame `0` returns `litterDetected: true, eventDetected: false` and creates no violation.
-   * **Temporal & Spatial Person Association**: Runs `yolo26n.pt` (`class 0: person`, `conf=0.35`, `imgsz=416`) on the first event frame and peak confidence frame, checking bounding-box overlap or center distance (`<= max(150px, 1.5 * litter_diagonal)`), and records `personDetected`, `personCount`, `personNearby`, `spatialDistancePx`, and `temporalPersonFrames`.
-   * **Annotated Evidence**: Draws red `litter` and blue `person` bounding boxes + confidence scores onto the peak frame before base64 JPEG encoding.
+   * **Temporal & Spatial Person Association**: Runs `yolo26n.pt` (`class 0: person`, `conf=0.35`, `imgsz=416` with ByteTrack `trackId` persistence) on the first event frame and peak confidence frame, checking bounding-box overlap or center distance (`<= max(150px, 1.5 * litter_diagonal)`), and records `personDetected`, `personCount`, `trackedPersonIds`, `personNearby`, `spatialDistancePx`, `temporalPersonFrames`, and up to 2 upper-body `faceCandidateCropsBase64` snapshots for browser face-matching.
+   * **Annotated Evidence**: Draws red `litter` and blue `person` bounding boxes + track IDs + confidence scores onto the peak frame before base64 JPEG encoding.
+   * **Upload & Access Controls**: Enforces chunked size limits (`MAX_IMAGE_BYTES`, `MAX_VIDEO_BYTES`) and optional `X-API-Key` (`AI_SERVICE_API_KEY`) authentication.
 3. **Live Camera Pipeline**: Polls `/api/violations/check-litter` every `5s`, requires `2` consecutive clear frames (`~10s`) to establish baseline, reuses the exact triggering frame blob for `/api/violations/analyze`, and re-evaluates `face-api.js` on the current frame rather than locking onto an earlier face.
 4. **Deduplication**: `SHA-256` `mediaHash` prevents duplicate identical image uploads (`5`-minute window) and duplicate video uploads, paired with a `30`-second student cooldown.
 
@@ -104,6 +105,6 @@ Evaluated using `ai-service/models/greeneye_litter.pt` on the `150`-image test s
 
 1. **Moderate Recall (`0.395`)**: Small or occluded litter items at `imgsz=416` can be missed; training longer with multi-scale/higher-resolution campus-specific footage would improve recall.
 2. **Temporal Action Modeling**: Baseline comparison catches newly appearing litter after a clear start, but cannot distinguish someone carrying a bottle through the frame from intentionally dropping it without multi-object tracking (`ByteTrack`) and trajectory separation analysis.
-3. **Manual UPI Verification**: UPI QR generation (`upi://pay?...`) is real, while payment confirmation requires manual administrator verification with transaction reference (no automatic bank/gateway webhook).
+3. **Manual UPI Verification with Student UTR Claims**: UPI QR generation (`upi://pay?...`) is real and students can submit their UPI UTR/transaction reference (`POST /api/student/violations/:id/payment-claim`), while final confirmation uses administrator verification (`PATCH /api/violations/:id/payment-claim` or `/:id/payment`) without an automatic bank/gateway webhook.
 4. **External SMTP Dependency**: Nodemailer delivery logs and error handling are integrated; live external email delivery requires configuring `SMTP_HOST`, `SMTP_USER`, and `SMTP_PASS` in `backend/.env`.
-5. **Fixed 12-Frame Video Sampling**: Long CCTV recordings (>1–2 minutes) should be segmented or sampled at a fixed time interval (e.g., 1 fps).
+5. **Client-Side Face Recognition**: Face matching (`face-api.js`) runs in the admin browser for live webcam feeds and uploaded video candidate crops; server-side face embedding matching for headless RTSP workers is not yet bundled.

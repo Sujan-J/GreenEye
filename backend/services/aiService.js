@@ -6,6 +6,15 @@ const AI_SERVICE_URL = (
   process.env.AI_SERVICE_URL || 'http://localhost:8000'
 ).replace(/\/+$/, '');
 
+export function getAiHeaders(extraHeaders = {}) {
+  const headers = { ...extraHeaders };
+  const apiKey = (process.env.AI_SERVICE_API_KEY || '').trim();
+  if (apiKey) {
+    headers['X-API-Key'] = apiKey;
+  }
+  return headers;
+}
+
 const TRANSIENT_CODES = new Set([
   'ECONNABORTED',
   'ETIMEDOUT',
@@ -59,7 +68,7 @@ async function postFileToAi(endpoint, filePath, { timeoutMs = 60000, maxAttempts
         `${AI_SERVICE_URL}${endpoint}`,
         form,
         {
-          headers: form.getHeaders(),
+          headers: getAiHeaders(form.getHeaders()),
           maxContentLength: Infinity,
           maxBodyLength: Infinity,
           timeout: timeoutMs

@@ -29,7 +29,11 @@ services:
       - key: CLOUDINARY_API_SECRET
         sync: false
       - key: ENABLE_GREENEYE_TEST_MODE
-        value: "true"
+        value: "false"
+      - key: AI_SERVICE_API_KEY
+        sync: false
+      - key: CORS_ORIGINS
+        sync: false
       - key: DEFAULT_FINE_AMOUNT
         value: "100"
       - key: UPI_ID

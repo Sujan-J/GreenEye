@@ -28,6 +28,11 @@ const appealSchema = new mongoose.Schema(
       required: true,
       trim: true
     },
+    evidenceNote: {
+      type: String,
+      default: '',
+      trim: true
+    },
     status: {
       type: String,
       enum: ['Pending', 'Under Review', 'Approved', 'Rejected'],

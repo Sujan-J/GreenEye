@@ -3,14 +3,21 @@ import jwt from 'jsonwebtoken';
 export default function authMiddleware(req, res, next) {
   try {
     const authHeader = req.headers.authorization;
+    let token = '';
 
-    if (!authHeader || !authHeader.startsWith('Bearer ')) {
+    if (authHeader && authHeader.startsWith('Bearer ')) {
+      token = authHeader.split(' ')[1];
+    } else if (typeof req.query?.token === 'string' && req.query.token.trim()) {
+      // Allow EventSource (SSE) connections to authenticate with JWT query token
+      token = req.query.token.trim();
+    }
+
+    if (!token) {
       return res.status(401).json({
         message: 'Authentication required. Please log in.'
       });
     }
 
-    const token = authHeader.split(' ')[1];
     const decoded = jwt.verify(token, process.env.JWT_SECRET);
 
     req.user = decoded;

@@ -147,6 +147,27 @@ const violationSchema = new mongoose.Schema({
     default: null
   },
 
+  paymentClaimStatus: {
+    type: String,
+    enum: ['None', 'Submitted', 'Verified', 'Rejected'],
+    default: 'None'
+  },
+
+  paymentClaimReference: {
+    type: String,
+    default: ''
+  },
+
+  paymentClaimNote: {
+    type: String,
+    default: ''
+  },
+
+  paymentClaimedAt: {
+    type: Date,
+    default: null
+  },
+
   reviewedBy: {
     type: String,
     default: null

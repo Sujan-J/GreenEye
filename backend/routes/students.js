@@ -121,11 +121,69 @@ async function buildStudentPayload(body, { allowStudentId = false, existingStude
     return payload;
 }
 
-// GET all students
+// GET slim biometric face index for enrolled students (consent-verified only)
+router.get('/face-index', async (req, res) => {
+    try {
+        const students = await Student.find({
+            faceConsentGiven: true,
+            $or: [
+                { 'faceDescriptors.0': { $exists: true } },
+                { 'faceDescriptor.0': { $exists: true } }
+            ]
+        })
+            .select('studentId name department faceDescriptor faceDescriptors faceConsentGiven')
+            .lean();
+
+        res.json(students);
+    } catch (error) {
+        res.status(500).json({ message: error.message });
+    }
+});
+
+// GET all students (supports optional ?includeDescriptors=false&page=&limit=&search=)
 router.get('/', async (req, res) => {
     try {
-        const students = await Student.find().sort({ createdAt: -1 });
-        res.json(students);
+        const includeDescriptors = req.query.includeDescriptors !== 'false';
+        const search = typeof req.query.search === 'string' ? req.query.search.trim() : '';
+        const filter = {};
+
+        if (search) {
+            const safeRegex = new RegExp(search.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
+            filter.$or = [
+                { studentId: safeRegex },
+                { name: safeRegex },
+                { email: safeRegex },
+                { department: safeRegex }
+            ];
+        }
+
+        let query = Student.find(filter).sort({ createdAt: -1 });
+        if (!includeDescriptors) {
+            query = query.select('-faceDescriptor -faceDescriptors');
+        }
+
+        const hasPagination = req.query.page !== undefined || req.query.limit !== undefined;
+        if (!hasPagination) {
+            const students = await query.lean();
+            return res.json(students);
+        }
+
+        const page = Math.max(1, parseInt(req.query.page, 10) || 1);
+        const limit = Math.min(100, Math.max(1, parseInt(req.query.limit, 10) || 20));
+        const skip = (page - 1) * limit;
+
+        const [items, total] = await Promise.all([
+            query.skip(skip).limit(limit).lean(),
+            Student.countDocuments(filter)
+        ]);
+
+        return res.json({
+            items,
+            total,
+            page,
+            limit,
+            totalPages: Math.max(1, Math.ceil(total / limit))
+        });
     } catch (error) {
         res.status(500).json({
             message: error.message

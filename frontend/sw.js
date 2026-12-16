@@ -1,4 +1,4 @@
-const CACHE_NAME = 'greeneye-shell-v1';
+const CACHE_NAME = 'greeneye-shell-v2';
 const SHELL_ASSETS = [
   '/css/style.css',
   '/manifest.webmanifest',

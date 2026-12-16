@@ -29,11 +29,26 @@ const { default: cameraRoutes } = await import('./routes/cameras.js');
 const { default: appealRoutes } = await import('./routes/appeals.js');
 const { default: notificationRoutes } = await import('./routes/notifications.js');
 const { default: studentPortalRoutes } = await import('./routes/studentPortal.js');
+const { default: eventRoutes } = await import('./routes/events.js');
 const { default: authMiddleware } = await import('./middleware/auth.js');
+const {
+  securityHeaders,
+  createCorsOptionsDelegate,
+  createRateLimiter
+} = await import('./middleware/security.js');
 
-app.use(cors());
+app.disable('x-powered-by');
+app.use(securityHeaders);
+app.use(cors(createCorsOptionsDelegate()));
 app.use(express.json({ limit: '10mb' }));
 app.use(morgan('dev'));
+
+const apiLimiter = createRateLimiter({
+  windowMs: 60 * 1000,
+  maxAttempts: Math.max(60, Number(process.env.API_RATE_LIMIT_MAX || 300)),
+  message: 'Too many API requests. Please slow down.'
+});
+app.use('/api', apiLimiter);
 
 app.use(
     '/uploads',
@@ -62,6 +77,7 @@ app.use('/api/cameras', authMiddleware, cameraRoutes);
 app.use('/api/appeals', authMiddleware, appealRoutes);
 app.use('/api/notifications', authMiddleware, notificationRoutes);
 app.use('/api/student', authMiddleware, studentPortalRoutes);
+app.use('/api/events', authMiddleware, eventRoutes);
 
 app.use(express.static(path.join(__dirname, '../frontend')));
 

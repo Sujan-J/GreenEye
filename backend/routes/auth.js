@@ -4,41 +4,22 @@ import jwt from 'jsonwebtoken';
 import Admin from '../models/Admin.js';
 import Student from '../models/Student.js';
 import authMiddleware from '../middleware/auth.js';
+import { createRateLimiter } from '../middleware/security.js';
 
 const router = express.Router();
 
-const LOGIN_WINDOW_MS = 15 * 60 * 1000;
-const MAX_LOGIN_ATTEMPTS = 15;
-const loginAttempts = new Map();
-
-function isLoginRateLimited(ip) {
-  const now = Date.now();
-  const entry = loginAttempts.get(ip);
-
-  if (!entry || now - entry.windowStart > LOGIN_WINDOW_MS) {
-    return false;
-  }
-
-  return entry.count >= MAX_LOGIN_ATTEMPTS;
-}
-
-function recordFailedLogin(ip) {
-  const now = Date.now();
-  const entry = loginAttempts.get(ip);
-
-  if (!entry || now - entry.windowStart > LOGIN_WINDOW_MS) {
-    loginAttempts.set(ip, { count: 1, windowStart: now });
-  } else {
-    entry.count += 1;
-  }
-}
+const loginLimiter = createRateLimiter({
+  windowMs: 15 * 60 * 1000,
+  maxAttempts: 15,
+  message: 'Too many login attempts. Please try again later.'
+});
 
 // Admin or Student Login
 router.post('/login', async (req, res) => {
   try {
     const clientIp = req.ip || req.socket?.remoteAddress || 'unknown';
 
-    if (isLoginRateLimited(clientIp)) {
+    if (loginLimiter.isLimited(clientIp)) {
       return res.status(429).json({
         message: 'Too many login attempts. Please try again later.'
       });
@@ -62,11 +43,11 @@ router.post('/login', async (req, res) => {
     if (admin) {
       const isMatch = await bcrypt.compare(password, admin.password);
       if (!isMatch) {
-        recordFailedLogin(clientIp);
+        loginLimiter.recordHit(clientIp);
         return res.status(401).json({ message: 'Invalid credentials.' });
       }
 
-      loginAttempts.delete(clientIp);
+      loginLimiter.resetKey(clientIp);
 
       const token = jwt.sign(
         {
@@ -99,7 +80,7 @@ router.post('/login', async (req, res) => {
     }).select('+password');
 
     if (!student || !student.password) {
-      recordFailedLogin(clientIp);
+      loginLimiter.recordHit(clientIp);
       return res.status(401).json({
         message: 'Invalid email/ID or password.'
       });
@@ -107,13 +88,13 @@ router.post('/login', async (req, res) => {
 
     const isStudentMatch = await bcrypt.compare(password, student.password);
     if (!isStudentMatch) {
-      recordFailedLogin(clientIp);
+      loginLimiter.recordHit(clientIp);
       return res.status(401).json({
         message: 'Invalid email/ID or password.'
       });
     }
 
-    loginAttempts.delete(clientIp);
+    loginLimiter.resetKey(clientIp);
 
     const token = jwt.sign(
       {

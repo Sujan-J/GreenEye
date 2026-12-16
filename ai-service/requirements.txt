@@ -1,6 +1,7 @@
-fastapi
-uvicorn[standard]
-python-multipart
-ultralytics
-opencv-python-headless
-numpy
+fastapi==0.141.1
+uvicorn[standard]==0.52.3
+python-multipart==0.0.32
+ultralytics==8.4.117
+opencv-python-headless==5.0.0.93
+numpy==2.5.2
+lap==0.5.14

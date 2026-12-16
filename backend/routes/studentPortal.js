@@ -1,11 +1,13 @@
 import express from 'express';
 import crypto from 'crypto';
+import bcrypt from 'bcryptjs';
 import Student from '../models/Student.js';
 import Violation from '../models/Violation.js';
 import Appeal from '../models/Appeal.js';
 import { requireStudent } from '../middleware/auth.js';
 import { generateUpiPaymentPayload } from '../services/upiService.js';
 import { notifyAppealSubmitted } from '../services/emailService.js';
+import { publishEvent } from '../services/eventBus.js';
 
 const router = express.Router();
 const OBJECT_ID_REGEX = /^[a-fA-F0-9]{24}$/;
@@ -15,11 +17,43 @@ router.use(requireStudent);
 // Student profile
 router.get('/me', async (req, res) => {
   try {
-    const student = await Student.findOne({ studentId: req.user.studentId });
+    const student = await Student.findOne({ studentId: req.user.studentId }).select(
+      '-faceDescriptor -faceDescriptors'
+    );
     if (!student) {
       return res.status(404).json({ message: 'Student profile not found.' });
     }
     res.json(student);
+  } catch (error) {
+    res.status(500).json({ message: error.message });
+  }
+});
+
+// Student changes own portal password
+router.post('/change-password', async (req, res) => {
+  try {
+    const { currentPassword, newPassword } = req.body || {};
+    if (typeof currentPassword !== 'string' || !currentPassword) {
+      return res.status(400).json({ message: 'Current password is required.' });
+    }
+    if (typeof newPassword !== 'string' || newPassword.trim().length < 6) {
+      return res.status(400).json({ message: 'New password must be at least 6 characters.' });
+    }
+
+    const student = await Student.findOne({ studentId: req.user.studentId }).select('+password');
+    if (!student || !student.password) {
+      return res.status(404).json({ message: 'Student password login is not configured.' });
+    }
+
+    const matches = await bcrypt.compare(currentPassword, student.password);
+    if (!matches) {
+      return res.status(401).json({ message: 'Current password is incorrect.' });
+    }
+
+    student.password = await bcrypt.hash(newPassword.trim(), 10);
+    await student.save();
+
+    res.json({ success: true, message: 'Password updated successfully.' });
   } catch (error) {
     res.status(500).json({ message: error.message });
   }
@@ -77,6 +111,59 @@ router.get('/violations/:id/payment-qr', async (req, res) => {
   }
 });
 
+// Student submits UPI UTR / transaction reference for admin verification
+router.post('/violations/:id/payment-claim', async (req, res) => {
+  try {
+    if (!OBJECT_ID_REGEX.test(req.params.id)) {
+      return res.status(400).json({ message: 'Invalid violation ID.' });
+    }
+
+    const { paymentReference, note } = req.body || {};
+    const trimmedRef = typeof paymentReference === 'string' ? paymentReference.trim() : '';
+    if (trimmedRef.length < 6 || trimmedRef.length > 64) {
+      return res.status(400).json({
+        message: 'Please enter a valid UPI transaction reference / UTR (6 to 64 characters).'
+      });
+    }
+
+    const violation = await Violation.findOne({
+      _id: req.params.id,
+      studentId: req.user.studentId,
+      isTest: { $ne: true }
+    });
+
+    if (!violation) {
+      return res.status(404).json({ message: 'Violation not found for your account.' });
+    }
+    if (!violation.fineGenerated || violation.fineAmount <= 0) {
+      return res.status(400).json({ message: 'No active fine is issued for this record.' });
+    }
+    if (violation.paymentStatus === 'Paid') {
+      return res.status(409).json({ message: 'This fine is already marked Paid.' });
+    }
+
+    violation.paymentClaimStatus = 'Submitted';
+    violation.paymentClaimReference = trimmedRef;
+    violation.paymentClaimNote = typeof note === 'string' ? note.trim().slice(0, 200) : '';
+    violation.paymentClaimedAt = new Date();
+    await violation.save();
+
+    publishEvent('payment:claimed', {
+      violationId: violation.violationId,
+      studentId: req.user.studentId,
+      paymentClaimReference: trimmedRef
+    });
+
+    res.json({
+      success: true,
+      message: 'Payment reference submitted for admin verification.',
+      violation
+    });
+  } catch (error) {
+    res.status(500).json({ message: error.message });
+  }
+});
+
 // Student accepts fine
 router.post('/violations/:id/accept', async (req, res) => {
   try {
@@ -117,10 +204,10 @@ router.get('/appeals', async (req, res) => {
   }
 });
 
-// Student submits appeal (reject fine with mandatory reason)
+// Student submits appeal (reject fine with mandatory reason + optional evidence note)
 router.post('/appeals', async (req, res) => {
   try {
-    const { violationObjectId, reason } = req.body || {};
+    const { violationObjectId, reason, evidenceNote } = req.body || {};
 
     if (!violationObjectId || !OBJECT_ID_REGEX.test(String(violationObjectId))) {
       return res.status(400).json({ message: 'Valid violationObjectId is required.' });
@@ -169,6 +256,7 @@ router.post('/appeals', async (req, res) => {
       violationId: violation.violationId,
       studentId: req.user.studentId,
       reason: reason.trim(),
+      evidenceNote: typeof evidenceNote === 'string' ? evidenceNote.trim().slice(0, 500) : '',
       status: 'Pending'
     });
 
@@ -182,6 +270,12 @@ router.post('/appeals', async (req, res) => {
       violation,
       appeal
     );
+
+    publishEvent('appeal:created', {
+      appealId: appeal.appealId,
+      violationId: violation.violationId,
+      studentId: req.user.studentId
+    });
 
     res.status(201).json({
       success: true,

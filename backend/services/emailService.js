@@ -1,6 +1,15 @@
 import nodemailer from 'nodemailer';
 import NotificationLog from '../models/NotificationLog.js';
 
+export function escapeHtml(value) {
+  return String(value ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
 function isSmtpConfigured() {
   return Boolean(
     process.env.SMTP_HOST &&
@@ -109,9 +118,9 @@ export async function notifyViolationApproved(student, violation) {
       `Date: ${new Date(violation.createdAt).toLocaleString()}\n` +
       `Please log in to the GreenEye Student Portal to review the evidence, pay the fine, or submit an appeal.\n`,
     html:
-      `<p>Hello <strong>${student.name}</strong>,</p>` +
-      `<p>An administrator has reviewed and confirmed violation <strong>${violation.violationId}</strong>.</p>` +
-      `<p><strong>Location:</strong> ${violation.location}</p>` +
+      `<p>Hello <strong>${escapeHtml(student.name)}</strong>,</p>` +
+      `<p>An administrator has reviewed and confirmed violation <strong>${escapeHtml(violation.violationId)}</strong>.</p>` +
+      `<p><strong>Location:</strong> ${escapeHtml(violation.location)}</p>` +
       `<p>Please log in to the GreenEye Student Portal to review the evidence, pay the fine, or submit an appeal.</p>`
   });
 }
@@ -130,8 +139,8 @@ export async function notifyFineIssued(student, violation) {
       `Status: ${violation.paymentStatus}\n` +
       `You can view the UPI QR code or submit an appeal in the GreenEye Student Portal.\n`,
     html:
-      `<p>Hello <strong>${student.name}</strong>,</p>` +
-      `<p>A fine of <strong>₹${violation.fineAmount}</strong> has been issued for confirmed violation <strong>${violation.violationId}</strong>.</p>` +
+      `<p>Hello <strong>${escapeHtml(student.name)}</strong>,</p>` +
+      `<p>A fine of <strong>₹${escapeHtml(violation.fineAmount)}</strong> has been issued for confirmed violation <strong>${escapeHtml(violation.violationId)}</strong>.</p>` +
       `<p>You can view the UPI QR code or submit an appeal in the GreenEye Student Portal.</p>`
   });
 }
@@ -149,8 +158,8 @@ export async function notifyAppealSubmitted(adminEmail, student, violation, appe
       `Reason: ${appeal.reason}\n` +
       `Review it in the GreenEye Admin Dashboard.\n`,
     html:
-      `<p>Student <strong>${student.name} (${student.studentId})</strong> submitted an appeal for violation <strong>${violation.violationId}</strong>.</p>` +
-      `<p><strong>Reason:</strong> ${appeal.reason}</p>`
+      `<p>Student <strong>${escapeHtml(student.name)} (${escapeHtml(student.studentId)})</strong> submitted an appeal for violation <strong>${escapeHtml(violation.violationId)}</strong>.</p>` +
+      `<p><strong>Reason:</strong> ${escapeHtml(appeal.reason)}</p>`
   });
 }
 
@@ -167,9 +176,9 @@ export async function notifyAppealDecision(student, violation, appeal) {
       `Your appeal ${appeal.appealId} for violation ${violation.violationId} has been updated to: ${appeal.status}.\n` +
       `Admin Decision: ${appeal.adminDecision || 'N/A'}\n`,
     html:
-      `<p>Hello <strong>${student.name}</strong>,</p>` +
-      `<p>Your appeal <strong>${appeal.appealId}</strong> for violation <strong>${violation.violationId}</strong> is now <strong>${appeal.status}</strong>.</p>` +
-      `<p><strong>Admin Decision:</strong> ${appeal.adminDecision || 'N/A'}</p>`
+      `<p>Hello <strong>${escapeHtml(student.name)}</strong>,</p>` +
+      `<p>Your appeal <strong>${escapeHtml(appeal.appealId)}</strong> for violation <strong>${escapeHtml(violation.violationId)}</strong> is now <strong>${escapeHtml(appeal.status)}</strong>.</p>` +
+      `<p><strong>Admin Decision:</strong> ${escapeHtml(appeal.adminDecision || 'N/A')}</p>`
   });
 }
 
@@ -186,8 +195,8 @@ export async function notifyPaymentConfirmed(student, violation) {
       `Your fine payment of ₹${violation.fineAmount} for violation ${violation.violationId} has been verified as Paid.\n` +
       `Reference: ${violation.paymentReference || 'Manual Admin Verification'}\n`,
     html:
-      `<p>Hello <strong>${student.name}</strong>,</p>` +
-      `<p>Your fine payment of <strong>₹${violation.fineAmount}</strong> for violation <strong>${violation.violationId}</strong> has been verified as <strong>Paid</strong>.</p>` +
-      `<p><strong>Reference:</strong> ${violation.paymentReference || 'Manual Admin Verification'}</p>`
+      `<p>Hello <strong>${escapeHtml(student.name)}</strong>,</p>` +
+      `<p>Your fine payment of <strong>₹${escapeHtml(violation.fineAmount)}</strong> for violation <strong>${escapeHtml(violation.violationId)}</strong> has been verified as <strong>Paid</strong>.</p>` +
+      `<p><strong>Reference:</strong> ${escapeHtml(violation.paymentReference || 'Manual Admin Verification')}</p>`
   });
 }

@@ -263,6 +263,27 @@
 
                 </table>
 
+                <div class="pagination" id="violationsPagination"
+                    style="display:flex; justify-content:flex-end; align-items:center; gap:12px; margin-top:15px;">
+                    <span id="violationsPageInfo">Page 1 of 1</span>
+                    <button
+                        type="button"
+                        class="secondary-btn"
+                        id="violationsPrev"
+                        onclick="changeViolationsPage(-1)"
+                        disabled>
+                        ← Previous
+                    </button>
+                    <button
+                        type="button"
+                        class="secondary-btn"
+                        id="violationsNext"
+                        onclick="changeViolationsPage(1)"
+                        disabled>
+                        Next →
+                    </button>
+                </div>
+
             </div>
 
         </section>
@@ -408,8 +429,9 @@
                     onchange="surveillanceCurrentPage = 1; filterSurveillanceActivity()"
                 >
                     <option value="">All Statuses</option>
-                    <option value="Pending Review">Pending Review</option>
-                    <option value="Reviewed">Reviewed</option>
+                    <option value="Pending Admin Review">Pending Review</option>
+                    <option value="Confirmed Violation">Confirmed</option>
+                    <option value="Rejected Violation">Rejected</option>
                 </select>
 
                 <select
@@ -419,7 +441,7 @@
                 >
                     <option value="">All Types</option>
                     <option value="Littering">Littering</option>
-                    <option value="Suspected Littering Event">Suspected Littering Event</option>
+                    <option value="Suspected Littering">Suspected Littering</option>
                 </select>
 
                 <!-- DATE RANGE FILTER -->
@@ -938,6 +960,11 @@
                         placeholder="Student ID (optional)"
                     >
 
+                    <label class="consent-label" style="margin:0;">
+                        <input type="checkbox" id="videoRequireBaselineCheckbox" checked>
+                        Require clear start (uncheck if clip begins mid-incident)
+                    </label>
+
                     <button type="button" id="analyzeVideoBtn" class="primary-btn">
                         🔍 Analyze Video
                     </button>
@@ -1199,13 +1226,15 @@
 </div>
 
 
+<div id="realtimeToastContainer" class="realtime-toast-container" aria-live="polite"></div>
+
 <script src="https://cdn.jsdelivr.net/npm/face-api.js@0.22.2/dist/face-api.min.js"></script>
 
 <!-- Chart.js for Surveillance Analytics -->
 <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
 
 <script src="/js/pwa.js"></script>
-<script src="/js/dashboard.js"></script>
+<script type="module" src="/js/dashboard.js"></script>
 
 </body>
 </html>

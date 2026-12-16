@@ -34,6 +34,10 @@
         </div>
 
         <div class="theme-switcher">
+            <button id="changePasswordBtn" type="button">🔑 Password</button>
+        </div>
+
+        <div class="theme-switcher">
             <button id="themeToggle" type="button">🌙 Dark Mode</button>
         </div>
 
@@ -164,17 +168,70 @@
     </div>
 </div>
 
-<!-- UPI QR MODAL -->
+<!-- UPI QR & PAYMENT CLAIM MODAL -->
 <div id="qrModal" class="modal-backdrop" onclick="if(event.target === this) closeQrModal()">
-    <div class="evidence-modal-card" style="max-width:440px;">
+    <div class="evidence-modal-card" style="max-width:460px; text-align:left;">
         <button type="button" class="modal-close-btn" onclick="closeQrModal()">✕ Close</button>
         <h3>Pay Fine via UPI QR</h3>
         <p id="qrSummaryText" style="margin-top:8px;"></p>
         <img id="qrCodeImage" src="" alt="UPI QR Code" style="width:220px; height:220px; margin:12px auto; display:block; background:white; padding:8px; border-radius:8px;">
-        <p id="qrUpiDetails" style="font-size:13px; word-break:break-all;"></p>
+        <p id="qrUpiDetails" style="font-size:13px; word-break:break-all; text-align:center;"></p>
+        <div class="form-group" style="margin-top:14px;">
+            <label for="paymentClaimInput">Submit UPI Transaction Reference / UTR after paying</label>
+            <input type="text" id="paymentClaimInput" class="filter-input" placeholder="e.g. 412345678901" maxlength="64">
+        </div>
+        <div class="form-group" style="margin-top:8px;">
+            <label for="paymentClaimNote">Payment Note (optional)</label>
+            <input type="text" id="paymentClaimNote" class="filter-input" placeholder="Paid via GPay / PhonePe" maxlength="200">
+        </div>
+        <button type="button" id="submitPaymentClaimBtn" class="primary-btn" style="margin-top:10px; width:100%;">Submit Payment Reference</button>
+        <p id="paymentClaimMsg" class="form-message" style="margin-top:8px;"></p>
         <p class="form-message" style="margin-top:10px; font-size:12px;">
-            Manual Admin Verification: Automatic bank/UPI webhook verification is not active. Share your UPI transaction reference with the campus administrator after payment.
+            Manual Admin Verification: An administrator will confirm your submitted UTR and mark the fine as Paid.
         </p>
+    </div>
+</div>
+
+<!-- APPEAL MODAL -->
+<div id="appealModal" class="modal-backdrop" onclick="if(event.target === this) closeAppealModal()">
+    <div class="evidence-modal-card" style="max-width:480px; text-align:left;">
+        <button type="button" class="modal-close-btn" onclick="closeAppealModal()">✕ Close</button>
+        <h3>⚖️ Submit Violation Appeal</h3>
+        <p id="appealViolationLabel" class="disclaimer-note" style="margin-top:6px;"></p>
+        <div class="form-group" style="margin-top:12px;">
+            <label for="appealReasonInput">Appeal Reason (required, min 5 characters)</label>
+            <textarea id="appealReasonInput" class="filter-input" rows="3" placeholder="Explain why this violation or identification is incorrect..."></textarea>
+        </div>
+        <div class="form-group" style="margin-top:10px;">
+            <label for="appealEvidenceNoteInput">Supporting Context / Witness Note (optional)</label>
+            <input type="text" id="appealEvidenceNoteInput" class="filter-input" placeholder="e.g. Was in lab session at timestamp" maxlength="500">
+        </div>
+        <p id="appealModalMsg" class="form-message" style="margin-top:8px;"></p>
+        <div style="display:flex; gap:10px; margin-top:14px;">
+            <button type="button" id="submitAppealBtn" class="primary-btn">Submit Appeal</button>
+            <button type="button" class="secondary-btn" onclick="closeAppealModal()">Cancel</button>
+        </div>
+    </div>
+</div>
+
+<!-- CHANGE PASSWORD MODAL -->
+<div id="passwordModal" class="modal-backdrop" onclick="if(event.target === this) closePasswordModal()">
+    <div class="evidence-modal-card" style="max-width:420px; text-align:left;">
+        <button type="button" class="modal-close-btn" onclick="closePasswordModal()">✕ Close</button>
+        <h3>🔑 Change Portal Password</h3>
+        <div class="form-group" style="margin-top:12px;">
+            <label for="currentPasswordInput">Current Password</label>
+            <input type="password" id="currentPasswordInput" class="filter-input" required>
+        </div>
+        <div class="form-group" style="margin-top:10px;">
+            <label for="newPasswordInput">New Password (min 6 characters)</label>
+            <input type="password" id="newPasswordInput" class="filter-input" minlength="6" required>
+        </div>
+        <p id="passwordModalMsg" class="form-message" style="margin-top:8px;"></p>
+        <div style="display:flex; gap:10px; margin-top:14px;">
+            <button type="button" id="savePasswordBtn" class="primary-btn">Update Password</button>
+            <button type="button" class="secondary-btn" onclick="closePasswordModal()">Cancel</button>
+        </div>
     </div>
 </div>
 
