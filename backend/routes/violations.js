@@ -63,24 +63,58 @@ async function resolveVerifiedStudentId(rawStudentId) {
   return student ? student.studentId : null;
 }
 
-async function findRecentDuplicate({ mediaHash, suggestedStudentId, mediaWindowMs = null }) {
-  const mediaClause = mediaWindowMs
-    ? { mediaHash, createdAt: { $gte: new Date(Date.now() - mediaWindowMs) } }
-    : { mediaHash };
+export const DUPLICATE_MEDIA_WINDOW_MS = 5 * 60 * 1000;
+const REJECTED_VIOLATION_STATUSES = ['Rejected Violation', 'Rejected'];
 
-  const duplicateClauses = [mediaClause];
+export function buildDuplicateQueryFilter({
+  mediaHash,
+  suggestedStudentId = null,
+  mediaWindowMs = DUPLICATE_MEDIA_WINDOW_MS,
+  now = Date.now()
+}) {
+  const duplicateClauses = [];
+  if (mediaHash) {
+    duplicateClauses.push(
+      mediaWindowMs
+        ? { mediaHash, createdAt: { $gte: new Date(now - mediaWindowMs) } }
+        : { mediaHash }
+    );
+  }
+
   if (suggestedStudentId) {
-    const cooldownSince = new Date(Date.now() - 30 * 1000);
+    const cooldownSince = new Date(now - 30 * 1000);
     duplicateClauses.push(
       { studentId: suggestedStudentId, createdAt: { $gte: cooldownSince } },
       { suggestedStudentId, createdAt: { $gte: cooldownSince } }
     );
   }
 
-  return Violation.findOne({
+  if (!duplicateClauses.length) {
+    return null;
+  }
+
+  return {
     isTest: { $ne: true },
+    status: { $nin: REJECTED_VIOLATION_STATUSES },
     $or: duplicateClauses
-  }).sort({ createdAt: -1 });
+  };
+}
+
+export async function findRecentDuplicate({
+  mediaHash,
+  suggestedStudentId = null,
+  mediaWindowMs = DUPLICATE_MEDIA_WINDOW_MS,
+  now = Date.now()
+}) {
+  const filter = buildDuplicateQueryFilter({
+    mediaHash,
+    suggestedStudentId,
+    mediaWindowMs,
+    now
+  });
+  if (!filter) return null;
+
+  return Violation.findOne(filter).sort({ createdAt: -1 });
 }
 
 export function validateViolationMutationGuard(violation, nextStatus = null) {
@@ -680,10 +714,16 @@ router.post('/analyze-video', videoUpload.single('file'), async (req, res) => {
     );
     const { cameraId, location } = await resolveCameraContext(req.body.cameraId, 'Uploaded Video');
 
-    const duplicateViolation = await findRecentDuplicate({
-      mediaHash,
-      suggestedStudentId
-    });
+    const allowDuplicate =
+      req.body.allowDuplicate === 'true' || req.body.allowDuplicate === true;
+
+    const duplicateViolation = allowDuplicate
+      ? null
+      : await findRecentDuplicate({
+          mediaHash,
+          suggestedStudentId,
+          mediaWindowMs: DUPLICATE_MEDIA_WINDOW_MS
+        });
 
     if (duplicateViolation) {
       return res.json({

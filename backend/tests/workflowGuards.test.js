@@ -2,7 +2,13 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import jwt from 'jsonwebtoken';
 import authMiddleware, { requireAdmin, requireStudent } from '../middleware/auth.js';
-import { validateViolationMutationGuard } from '../routes/violations.js';
+import {
+  validateViolationMutationGuard,
+  buildDuplicateQueryFilter,
+  findRecentDuplicate,
+  DUPLICATE_MEDIA_WINDOW_MS
+} from '../routes/violations.js';
+import Violation from '../models/Violation.js';
 import { validateAppealTransition } from '../routes/appeals.js';
 
 function createMockRes() {
@@ -90,5 +96,58 @@ test('authMiddleware accepts Bearer header and query token, and enforces RBAC', 
     assert.equal(studentPassed, true);
   } finally {
     process.env.JWT_SECRET = prevSecret;
+  }
+});
+
+test('buildDuplicateQueryFilter uses 5-min window, ignores rejected/test records, and applies student cooldown', () => {
+  const fixedNow = 1_700_000_000_000;
+  const filter = buildDuplicateQueryFilter({
+    mediaHash: 'abc123hash',
+    suggestedStudentId: '3na23cs033',
+    now: fixedNow
+  });
+
+  assert.deepEqual(filter.isTest, { $ne: true });
+  assert.deepEqual(filter.status, { $nin: ['Rejected Violation', 'Rejected'] });
+  assert.equal(filter.$or.length, 3);
+  assert.deepEqual(filter.$or[0], {
+    mediaHash: 'abc123hash',
+    createdAt: { $gte: new Date(fixedNow - DUPLICATE_MEDIA_WINDOW_MS) }
+  });
+  assert.deepEqual(filter.$or[1], {
+    studentId: '3na23cs033',
+    createdAt: { $gte: new Date(fixedNow - 30 * 1000) }
+  });
+  assert.deepEqual(filter.$or[2], {
+    suggestedStudentId: '3na23cs033',
+    createdAt: { $gte: new Date(fixedNow - 30 * 1000) }
+  });
+
+  assert.equal(buildDuplicateQueryFilter({ mediaHash: null, suggestedStudentId: null }), null);
+});
+
+test('findRecentDuplicate passes bounded filter to Violation.findOne and sorts newest first', async () => {
+  const origFindOne = Violation.findOne;
+  const captured = [];
+
+  Violation.findOne = filter => {
+    captured.push(filter);
+    return {
+      sort(sortSpec) {
+        captured.push(sortSpec);
+        return Promise.resolve({ violationId: 'GV-EXISTING' });
+      }
+    };
+  };
+
+  try {
+    const fixedNow = 1_700_000_000_000;
+    const match = await findRecentDuplicate({ mediaHash: 'hash-1', now: fixedNow });
+    assert.equal(match.violationId, 'GV-EXISTING');
+    assert.equal(captured[0].$or.length, 1);
+    assert.deepEqual(captured[0].status, { $nin: ['Rejected Violation', 'Rejected'] });
+    assert.deepEqual(captured[1], { createdAt: -1 });
+  } finally {
+    Violation.findOne = origFindOne;
   }
 });

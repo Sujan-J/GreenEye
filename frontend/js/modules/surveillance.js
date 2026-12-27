@@ -36,6 +36,11 @@ export async function analyzeUploadedVideo() {
     formData.append('requireBaseline', 'false');
   }
 
+  const allowDuplicateCheckbox = document.getElementById('videoAllowDuplicateCheckbox');
+  if (allowDuplicateCheckbox?.checked) {
+    formData.append('allowDuplicate', 'true');
+  }
+
   const selectedCameraId = document.getElementById('cameraSelect')?.value;
   if (selectedCameraId) formData.append('cameraId', selectedCameraId);
 
@@ -51,7 +56,8 @@ export async function analyzeUploadedVideo() {
     if (!response.ok) throw new Error(result.message || 'Video analysis failed');
 
     if (result.duplicate) {
-      message.textContent = '⚠️ Duplicate video or recent violation already recorded. Existing record kept.';
+      message.textContent =
+        '⚠️ Duplicate video or student violation recorded in the last 5 minutes. Existing record kept (enable "Allow re-analyzing same video" to override).';
       message.className = 'form-message';
     } else if (result.eventDetected) {
       let autoMatchedText = '';
